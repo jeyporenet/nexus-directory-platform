@@ -6,6 +6,23 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
 
+// Helper function to validate image URL
+async function validateImageUrl(url: string): Promise<boolean> {
+  try {
+    const response = await fetch(url, { method: 'HEAD' });
+    return response.ok && response.headers.get('content-type')?.startsWith('image/');
+  } catch (error) {
+    console.error('URL validation failed:', error);
+    return false;
+  }
+}
+
+// Helper function to get the best Google Drive URL format
+function getGoogleDriveImageUrl(fileId: string): string {
+  // Use the thumbnail API which is more reliable for image display
+  return `https://drive.google.com/thumbnail?id=${fileId}&sz=w1000`;
+}
+
 Deno.serve(async (req) => {
   console.log('=== Image Upload Function Started ===')
   console.log('Request method:', req.method)
@@ -324,6 +341,19 @@ Deno.serve(async (req) => {
       console.error('Failed to make file public:', permissionError)
     }
 
+    // Create the optimized Google Drive URL for direct image embedding
+    const imageUrl = getGoogleDriveImageUrl(fileId)
+    console.log('Generated optimized image URL:', imageUrl)
+
+    // Validate the image URL
+    console.log('Validating image URL accessibility')
+    const isUrlValid = await validateImageUrl(imageUrl)
+    console.log('URL validation result:', isUrlValid)
+
+    if (!isUrlValid) {
+      console.warn('Generated URL failed validation, but proceeding anyway')
+    }
+
     // If this is marked as primary, unset other primary images first
     if (isPrimary) {
       console.log('Unsetting other primary images for this listing')
@@ -352,10 +382,8 @@ Deno.serve(async (req) => {
     const orderIndex = (count || 0) + 1
     console.log('New image order index:', orderIndex)
 
-    // Create public URL for Google Drive file
-    const imageUrl = `https://drive.google.com/uc?export=view&id=${fileId}`
+    // Save image metadata to database
     console.log('Saving image metadata to database with URL:', imageUrl)
-
     const { data: imageData, error: imageError } = await supabaseClient
       .from('images')
       .insert({
@@ -394,7 +422,8 @@ Deno.serve(async (req) => {
         success: true, 
         image: imageData,
         url: imageUrl,
-        driveFileId: fileId
+        driveFileId: fileId,
+        urlValidation: isUrlValid
       }),
       { 
         status: 200, 

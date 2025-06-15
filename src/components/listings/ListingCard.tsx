@@ -1,9 +1,9 @@
 
-import React from 'react';
+import React, { useState } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { MapPin, Phone, Mail, Globe, Star, Clock } from 'lucide-react';
+import { MapPin, Phone, Mail, Globe, Star, Clock, ImageIcon } from 'lucide-react';
 import { Listing } from '@/contexts/ListingContext';
 import { useCategories } from '@/contexts/CategoryContext';
 
@@ -15,16 +15,24 @@ interface ListingCardProps {
 export const ListingCard: React.FC<ListingCardProps> = ({ listing, onViewDetails }) => {
   const { getCategory } = useCategories();
   const category = getCategory(listing.category_id || '');
-
-  // Debug logging for each card
-  console.log('=== ListingCard Debug ===');
-  console.log('Listing:', listing.name);
-  console.log('Primary photo:', listing.primary_photo);
-  console.log('Has primary photo:', !!listing.primary_photo);
+  const [imageError, setImageError] = useState(false);
+  const [imageLoading, setImageLoading] = useState(true);
 
   const formatRating = (rating: number | null) => {
     if (!rating) return 'No ratings yet';
     return `${rating.toFixed(1)} (${listing.review_count} reviews)`;
+  };
+
+  const handleImageLoad = () => {
+    setImageLoading(false);
+    console.log('Card image loaded successfully:', listing.name);
+  };
+
+  const handleImageError = () => {
+    setImageError(true);
+    setImageLoading(false);
+    console.error('Card image failed to load for:', listing.name);
+    console.error('URL:', listing.primary_photo);
   };
 
   return (
@@ -103,28 +111,30 @@ export const ListingCard: React.FC<ListingCardProps> = ({ listing, onViewDetails
             </div>
           </div>
 
-          {listing.primary_photo ? (
-            <div className="ml-4">
-              <img
-                src={listing.primary_photo}
-                alt={listing.name}
-                className="w-24 h-24 object-cover rounded-lg"
-                onLoad={() => console.log('Card image loaded:', listing.name)}
-                onError={(e) => {
-                  console.error('Card image failed to load for:', listing.name);
-                  console.error('URL:', listing.primary_photo);
-                  console.error('Error:', e);
-                }}
-              />
-              <p className="text-xs text-gray-400 mt-1 max-w-24 truncate">
-                Debug: Has image
-              </p>
-            </div>
-          ) : (
-            <div className="ml-4 w-24 h-24 bg-gray-100 rounded-lg flex items-center justify-center">
-              <span className="text-gray-400 text-xs">No Image</span>
-            </div>
-          )}
+          <div className="ml-4 w-24 h-24 bg-gray-100 rounded-lg overflow-hidden flex items-center justify-center">
+            {listing.primary_photo && !imageError ? (
+              <>
+                {imageLoading && (
+                  <div className="absolute inset-0 flex items-center justify-center bg-gray-100">
+                    <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-gray-400"></div>
+                  </div>
+                )}
+                <img
+                  src={listing.primary_photo}
+                  alt={listing.name}
+                  className="w-full h-full object-cover"
+                  onLoad={handleImageLoad}
+                  onError={handleImageError}
+                  style={{ display: imageLoading ? 'none' : 'block' }}
+                />
+              </>
+            ) : (
+              <div className="flex flex-col items-center justify-center text-gray-400">
+                <ImageIcon className="h-6 w-6 mb-1" />
+                <span className="text-xs">No Image</span>
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="flex gap-2">

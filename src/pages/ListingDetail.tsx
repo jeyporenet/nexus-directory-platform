@@ -1,25 +1,29 @@
 
-import React from 'react';
+import React, { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
 import { useListings } from '@/contexts/ListingContext';
+import { ImageIcon } from 'lucide-react';
 
 const ListingDetail = () => {
   const { slug } = useParams();
   const { getListingBySlug } = useListings();
+  const [imageError, setImageError] = useState(false);
+  const [imageLoading, setImageLoading] = useState(true);
   
   const listing = slug ? getListingBySlug(slug) : null;
 
-  // Debug logging
-  console.log('=== ListingDetail Debug ===');
-  console.log('Slug:', slug);
-  console.log('Listing found:', !!listing);
-  if (listing) {
-    console.log('Listing name:', listing.name);
-    console.log('Primary photo URL:', listing.primary_photo);
-    console.log('Primary photo exists:', !!listing.primary_photo);
-  }
+  const handleImageLoad = () => {
+    setImageLoading(false);
+    console.log('Detail page image loaded successfully:', listing?.primary_photo);
+  };
+
+  const handleImageError = () => {
+    setImageError(true);
+    setImageLoading(false);
+    console.error('Detail page image failed to load:', listing?.primary_photo);
+  };
 
   if (!listing) {
     return (
@@ -41,29 +45,28 @@ const ListingDetail = () => {
       <Header />
       <main className="container mx-auto px-4 py-8">
         <div className="bg-white rounded-lg shadow-sm border overflow-hidden">
-          <div className="h-64 bg-gradient-to-br from-blue-100 to-teal-100">
-            {listing.primary_photo ? (
-              <div>
+          <div className="h-64 bg-gradient-to-br from-blue-100 to-teal-100 relative overflow-hidden">
+            {listing.primary_photo && !imageError ? (
+              <>
+                {imageLoading && (
+                  <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-blue-100 to-teal-100">
+                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
+                  </div>
+                )}
                 <img 
                   src={listing.primary_photo} 
                   alt={listing.name}
                   className="w-full h-full object-cover"
-                  onLoad={() => console.log('Image loaded successfully:', listing.primary_photo)}
-                  onError={(e) => {
-                    console.error('Image failed to load:', listing.primary_photo);
-                    console.error('Error details:', e);
-                  }}
+                  onLoad={handleImageLoad}
+                  onError={handleImageError}
+                  style={{ display: imageLoading ? 'none' : 'block' }}
                 />
-                <p className="text-xs text-gray-500 p-2 bg-gray-100">
-                  Debug: Image URL - {listing.primary_photo}
-                </p>
-              </div>
+              </>
             ) : (
               <div className="w-full h-full flex flex-col items-center justify-center">
-                <span className="text-6xl text-blue-600">{listing.name.charAt(0)}</span>
-                <p className="text-xs text-gray-500 mt-2">
-                  Debug: No primary_photo found for this listing
-                </p>
+                <ImageIcon className="h-16 w-16 text-blue-600 mb-4" />
+                <span className="text-6xl text-blue-600 font-bold">{listing.name.charAt(0)}</span>
+                <p className="text-sm text-gray-600 mt-2">No image available</p>
               </div>
             )}
           </div>
