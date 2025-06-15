@@ -1,4 +1,3 @@
-
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { User, Session } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
@@ -67,16 +66,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   useEffect(() => {
-    // Set up auth state listener
+    // Set up auth state listener - NEVER use async functions here
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      async (event, session) => {
+      (event, session) => {
         console.log('Auth state changed:', event, session?.user?.email);
         setSession(session);
         setUser(session?.user ?? null);
         
+        // Use setTimeout to defer profile fetching and prevent deadlocks
         if (session?.user) {
-          // Fetch profile synchronously during auth state change
-          await fetchProfile(session.user.id);
+          setTimeout(() => {
+            fetchProfile(session.user.id).catch(console.error);
+          }, 0);
         } else {
           setProfile(null);
         }
@@ -86,13 +87,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     );
 
     // Check for existing session
-    supabase.auth.getSession().then(async ({ data: { session } }) => {
+    supabase.auth.getSession().then(({ data: { session } }) => {
       console.log('Initial session check:', session?.user?.email);
       setSession(session);
       setUser(session?.user ?? null);
       
       if (session?.user) {
-        await fetchProfile(session.user.id);
+        // Use setTimeout here too for consistency
+        setTimeout(() => {
+          fetchProfile(session.user.id).catch(console.error);
+        }, 0);
       }
       
       setLoading(false);
@@ -113,12 +117,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         throw error;
       }
 
-      // Fetch and return the user profile
-      if (data.user) {
-        const userProfile = await fetchProfile(data.user.id);
-        return userProfile;
-      }
-      
+      // Profile will be fetched automatically by the auth state change listener
       return null;
     } catch (error) {
       console.error('Login error:', error);
