@@ -157,20 +157,23 @@ Deno.serve(async (req) => {
     const accessKeyId = Deno.env.get('CLOUDFLARE_R2_ACCESS_KEY_ID')
     const secretAccessKey = Deno.env.get('CLOUDFLARE_R2_SECRET_ACCESS_KEY')
     const bucketName = Deno.env.get('CLOUDFLARE_R2_BUCKET_NAME')
+    const r2PublicUrl = Deno.env.get('CLOUDFLARE_R2_PUBLIC_URL')
 
     console.log('Cloudflare R2 configuration check:')
     console.log('- Account ID exists:', !!accountId, accountId ? `(${accountId.substring(0, 8)}...)` : '')
     console.log('- Access Key ID exists:', !!accessKeyId, accessKeyId ? `(${accessKeyId.substring(0, 8)}...)` : '')
     console.log('- Secret Access Key exists:', !!secretAccessKey, secretAccessKey ? `(${secretAccessKey.substring(0, 8)}...)` : '')
     console.log('- Bucket Name:', bucketName)
+    console.log('- R2 Public URL:', r2PublicUrl)
 
-    if (!accountId || !accessKeyId || !secretAccessKey || !bucketName) {
+    if (!accountId || !accessKeyId || !secretAccessKey || !bucketName || !r2PublicUrl) {
       console.error('Missing Cloudflare R2 configuration')
       const missing = []
       if (!accountId) missing.push('CLOUDFLARE_ACCOUNT_ID')
       if (!accessKeyId) missing.push('CLOUDFLARE_R2_ACCESS_KEY_ID')
       if (!secretAccessKey) missing.push('CLOUDFLARE_R2_SECRET_ACCESS_KEY')
       if (!bucketName) missing.push('CLOUDFLARE_R2_BUCKET_NAME')
+      if (!r2PublicUrl) missing.push('CLOUDFLARE_R2_PUBLIC_URL')
       
       return new Response(
         JSON.stringify({ 
@@ -306,8 +309,8 @@ Deno.serve(async (req) => {
     const orderIndex = (count || 0) + 1
     console.log('New image order index:', orderIndex)
 
-    // Save image metadata to database
-    const imageUrl = `https://pub-${bucketName}.r2.dev/${filename}`
+    // Use the R2 public URL from environment variable
+    const imageUrl = `${r2PublicUrl}/${filename}`
     console.log('Saving image metadata to database with URL:', imageUrl)
 
     const { data: imageData, error: imageError } = await supabaseClient
