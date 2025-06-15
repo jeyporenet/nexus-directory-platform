@@ -10,7 +10,6 @@ Deno.serve(async (req) => {
   console.log('=== Image Upload Function Started ===')
   console.log('Request method:', req.method)
   console.log('Request URL:', req.url)
-  console.log('Request headers:', Object.fromEntries(req.headers.entries()))
 
   // Handle CORS preflight requests
   if (req.method === 'OPTIONS') {
@@ -38,7 +37,6 @@ Deno.serve(async (req) => {
     // Check authorization header
     const authHeader = req.headers.get('Authorization')
     console.log('Authorization header exists:', !!authHeader)
-    console.log('Authorization header format:', authHeader ? `Bearer ${authHeader.substring(0, 20)}...` : 'None')
 
     if (!authHeader) {
       console.error('No authorization header provided')
@@ -152,34 +150,38 @@ Deno.serve(async (req) => {
 
     console.log('Listing ownership verified successfully')
 
-    // Check and validate Cloudflare R2 configuration
-    const accountId = Deno.env.get('CLOUDFLARE_ACCOUNT_ID')
-    const accessKeyId = Deno.env.get('CLOUDFLARE_R2_ACCESS_KEY_ID')
-    const secretAccessKey = Deno.env.get('CLOUDFLARE_R2_SECRET_ACCESS_KEY')
-    const bucketName = Deno.env.get('CLOUDFLARE_R2_BUCKET_NAME')
-    const r2PublicUrl = Deno.env.get('CLOUDFLARE_R2_PUBLIC_URL')
+    // Check Google Drive configuration
+    const serviceAccountKey = Deno.env.get('GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY')
+    const folderId = Deno.env.get('GOOGLE_DRIVE_FOLDER_ID')
 
-    console.log('Cloudflare R2 configuration check:')
-    console.log('- Account ID exists:', !!accountId, accountId ? `(${accountId.substring(0, 8)}...)` : '')
-    console.log('- Access Key ID exists:', !!accessKeyId, accessKeyId ? `(${accessKeyId.substring(0, 8)}...)` : '')
-    console.log('- Secret Access Key exists:', !!secretAccessKey, secretAccessKey ? `(${secretAccessKey.substring(0, 8)}...)` : '')
-    console.log('- Bucket Name:', bucketName)
-    console.log('- R2 Public URL:', r2PublicUrl)
+    console.log('Google Drive configuration check:')
+    console.log('- Service Account Key exists:', !!serviceAccountKey)
+    console.log('- Folder ID:', folderId)
 
-    if (!accountId || !accessKeyId || !secretAccessKey || !bucketName || !r2PublicUrl) {
-      console.error('Missing Cloudflare R2 configuration')
+    if (!serviceAccountKey || !folderId) {
+      console.error('Missing Google Drive configuration')
       const missing = []
-      if (!accountId) missing.push('CLOUDFLARE_ACCOUNT_ID')
-      if (!accessKeyId) missing.push('CLOUDFLARE_R2_ACCESS_KEY_ID')
-      if (!secretAccessKey) missing.push('CLOUDFLARE_R2_SECRET_ACCESS_KEY')
-      if (!bucketName) missing.push('CLOUDFLARE_R2_BUCKET_NAME')
-      if (!r2PublicUrl) missing.push('CLOUDFLARE_R2_PUBLIC_URL')
+      if (!serviceAccountKey) missing.push('GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY')
+      if (!folderId) missing.push('GOOGLE_DRIVE_FOLDER_ID')
       
       return new Response(
         JSON.stringify({ 
-          error: 'Server configuration error: Missing Cloudflare R2 credentials',
+          error: 'Server configuration error: Missing Google Drive credentials',
           missing: missing
         }),
+        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      )
+    }
+
+    // Parse service account credentials
+    let credentials
+    try {
+      credentials = JSON.parse(serviceAccountKey)
+      console.log('Service account email:', credentials.client_email)
+    } catch (error) {
+      console.error('Invalid service account key format:', error)
+      return new Response(
+        JSON.stringify({ error: 'Invalid service account key format' }),
         { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       )
     }
@@ -188,112 +190,139 @@ Deno.serve(async (req) => {
     const timestamp = Date.now()
     const random = Math.random().toString(36).substring(2, 15)
     const extension = file.name.split('.').pop()
-    const filename = `listing-${listingId}/${timestamp}-${random}.${extension}`
+    const filename = `listing-${listingId}-${timestamp}-${random}.${extension}`
 
     console.log('Generated filename:', filename)
 
-    // Prepare file for upload
-    console.log('Converting file to buffer')
-    const fileBuffer = await file.arrayBuffer()
-    console.log('File buffer size:', fileBuffer.byteLength)
+    // Create JWT for Google Drive API authentication
+    console.log('Creating JWT for Google Drive API')
+    const now = Math.floor(Date.now() / 1000)
+    const jwtHeader = {
+      alg: 'RS256',
+      typ: 'JWT'
+    }
+    
+    const jwtPayload = {
+      iss: credentials.client_email,
+      scope: 'https://www.googleapis.com/auth/drive.file',
+      aud: 'https://oauth2.googleapis.com/token',
+      exp: now + 3600,
+      iat: now
+    }
 
-    // Create AWS v4 signature for R2
-    console.log('Creating AWS signature for R2 upload')
-    const r2Endpoint = `https://${accountId}.r2.cloudflarestorage.com`
-    const region = 'auto'
-    const service = 's3'
-    const now = new Date()
-    const dateString = now.toISOString().slice(0, 10).replace(/-/g, '')
-    const timeString = now.toISOString().slice(0, 19).replace(/[-:]/g, '') + 'Z'
-
-    console.log('AWS signature details:')
-    console.log('- R2 Endpoint:', r2Endpoint)
-    console.log('- Date String:', dateString)
-    console.log('- Time String:', timeString)
-
-    const credentialScope = `${dateString}/${region}/${service}/aws4_request`
-    const canonicalRequest = [
-      'PUT',
-      `/${bucketName}/${filename}`,
-      '',
-      `host:${accountId}.r2.cloudflarestorage.com`,
-      `x-amz-content-sha256:UNSIGNED-PAYLOAD`,
-      `x-amz-date:${timeString}`,
-      '',
-      'host;x-amz-content-sha256;x-amz-date',
-      'UNSIGNED-PAYLOAD'
-    ].join('\n')
-
+    // Encode JWT header and payload
     const encoder = new TextEncoder()
-    const canonicalRequestHash = await crypto.subtle.digest('SHA-256', encoder.encode(canonicalRequest))
-    const canonicalRequestHashHex = Array.from(new Uint8Array(canonicalRequestHash))
-      .map(b => b.toString(16).padStart(2, '0')).join('')
+    const jwtHeaderEncoded = btoa(JSON.stringify(jwtHeader)).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_')
+    const jwtPayloadEncoded = btoa(JSON.stringify(jwtPayload)).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_')
+    const jwtData = `${jwtHeaderEncoded}.${jwtPayloadEncoded}`
 
-    const stringToSign = [
-      'AWS4-HMAC-SHA256',
-      timeString,
-      credentialScope,
-      canonicalRequestHashHex
-    ].join('\n')
+    // Import private key for signing
+    const privateKeyPem = credentials.private_key
+    const privateKeyFormatted = privateKeyPem
+      .replace(/-----BEGIN PRIVATE KEY-----/, '')
+      .replace(/-----END PRIVATE KEY-----/, '')
+      .replace(/\s/g, '')
 
-    // Create signing key step by step
-    console.log('Creating AWS signing key')
-    const kDate = await crypto.subtle.importKey(
-      'raw',
-      encoder.encode(`AWS4${secretAccessKey}`),
-      { name: 'HMAC', hash: 'SHA-256' },
+    const privateKeyBuffer = Uint8Array.from(atob(privateKeyFormatted), c => c.charCodeAt(0))
+    
+    const cryptoKey = await crypto.subtle.importKey(
+      'pkcs8',
+      privateKeyBuffer,
+      {
+        name: 'RSASSA-PKCS1-v1_5',
+        hash: 'SHA-256',
+      },
       false,
       ['sign']
     )
-    const kDateSig = await crypto.subtle.sign('HMAC', kDate, encoder.encode(dateString))
-    
-    const kRegion = await crypto.subtle.importKey('raw', kDateSig, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
-    const kRegionSig = await crypto.subtle.sign('HMAC', kRegion, encoder.encode(region))
-    
-    const kService = await crypto.subtle.importKey('raw', kRegionSig, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
-    const kServiceSig = await crypto.subtle.sign('HMAC', kService, encoder.encode(service))
-    
-    const kSigning = await crypto.subtle.importKey('raw', kServiceSig, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
-    const signature = await crypto.subtle.sign('HMAC', kSigning, encoder.encode(stringToSign))
-    const signatureHex = Array.from(new Uint8Array(signature)).map(b => b.toString(16).padStart(2, '0')).join('')
 
-    const authorization = `AWS4-HMAC-SHA256 Credential=${accessKeyId}/${credentialScope}, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=${signatureHex}`
+    // Sign the JWT
+    const signature = await crypto.subtle.sign(
+      'RSASSA-PKCS1-v1_5',
+      cryptoKey,
+      encoder.encode(jwtData)
+    )
 
-    console.log('AWS signature created successfully')
+    const signatureBase64 = btoa(String.fromCharCode(...new Uint8Array(signature)))
+      .replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_')
 
-    // Upload to R2
-    const uploadUrl = `${r2Endpoint}/${bucketName}/${filename}`
-    console.log('Uploading to R2 URL:', uploadUrl)
-    
-    const uploadResponse = await fetch(uploadUrl, {
-      method: 'PUT',
+    const jwt = `${jwtData}.${signatureBase64}`
+
+    // Get access token
+    console.log('Getting Google Drive access token')
+    const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
       headers: {
-        'Authorization': authorization,
-        'x-amz-content-sha256': 'UNSIGNED-PAYLOAD',
-        'x-amz-date': timeString,
-        'Content-Type': file.type,
+        'Content-Type': 'application/x-www-form-urlencoded',
       },
-      body: fileBuffer,
+      body: `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${jwt}`,
     })
 
-    console.log('R2 upload response status:', uploadResponse.status)
-    console.log('R2 upload response headers:', Object.fromEntries(uploadResponse.headers.entries()))
-    
-    if (!uploadResponse.ok) {
-      const errorText = await uploadResponse.text()
-      console.error('R2 upload failed:', errorText)
+    if (!tokenResponse.ok) {
+      const tokenError = await tokenResponse.text()
+      console.error('Failed to get access token:', tokenError)
       return new Response(
-        JSON.stringify({ 
-          error: 'Failed to upload file to storage',
-          details: `Status: ${uploadResponse.status}, Response: ${errorText}`,
-          r2Endpoint: r2Endpoint,
-          bucketName: bucketName
-        }),
+        JSON.stringify({ error: 'Failed to authenticate with Google Drive' }),
         { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       )
     }
 
-    console.log('File uploaded to R2 successfully')
+    const tokenData = await tokenResponse.json()
+    const accessToken = tokenData.access_token
+    console.log('Access token obtained successfully')
+
+    // Upload file to Google Drive
+    console.log('Uploading file to Google Drive')
+    const fileBuffer = await file.arrayBuffer()
+    
+    const metadata = {
+      name: filename,
+      parents: [folderId]
+    }
+
+    const form = new FormData()
+    form.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }))
+    form.append('file', new Blob([fileBuffer], { type: file.type }))
+
+    const uploadResponse = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${accessToken}`,
+      },
+      body: form,
+    })
+
+    if (!uploadResponse.ok) {
+      const uploadError = await uploadResponse.text()
+      console.error('Google Drive upload failed:', uploadError)
+      return new Response(
+        JSON.stringify({ error: 'Failed to upload file to Google Drive', details: uploadError }),
+        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      )
+    }
+
+    const uploadResult = await uploadResponse.json()
+    const fileId = uploadResult.id
+    console.log('File uploaded to Google Drive successfully, file ID:', fileId)
+
+    // Make file publicly viewable
+    console.log('Making file publicly viewable')
+    const permissionResponse = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}/permissions`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        role: 'reader',
+        type: 'anyone'
+      }),
+    })
+
+    if (!permissionResponse.ok) {
+      const permissionError = await permissionResponse.text()
+      console.error('Failed to make file public:', permissionError)
+    }
 
     // Get current image count for order_index
     console.log('Getting current image count for listing')
@@ -309,8 +338,8 @@ Deno.serve(async (req) => {
     const orderIndex = (count || 0) + 1
     console.log('New image order index:', orderIndex)
 
-    // Use the R2 public URL from environment variable
-    const imageUrl = `${r2PublicUrl}/${filename}`
+    // Create public URL for Google Drive file
+    const imageUrl = `https://drive.google.com/uc?export=view&id=${fileId}`
     console.log('Saving image metadata to database with URL:', imageUrl)
 
     const { data: imageData, error: imageError } = await supabaseClient
@@ -346,7 +375,8 @@ Deno.serve(async (req) => {
       JSON.stringify({ 
         success: true, 
         image: imageData,
-        url: imageUrl 
+        url: imageUrl,
+        driveFileId: fileId
       }),
       { 
         status: 200, 
