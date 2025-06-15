@@ -7,7 +7,16 @@ import { useAuth } from '@/contexts/AuthContext';
 
 export const Header = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const { user, logout, isAdmin, profileLoading } = useAuth();
+  const { user, logout, isAdmin, profileLoading, profile } = useAuth();
+
+  // Debug logging to track admin state
+  console.log('Header render - Auth state:', {
+    user: user?.email,
+    profile: profile,
+    isAdmin: isAdmin,
+    profileLoading: profileLoading,
+    userRole: profile?.role
+  });
 
   return (
     <header className="bg-white shadow-sm border-b">
@@ -42,14 +51,31 @@ export const Header = () => {
             {user ? (
               <div className="flex items-center space-x-2">
                 {profileLoading ? (
-                  <div className="text-sm text-gray-500">Loading...</div>
+                  <div className="text-sm text-gray-500">Loading profile...</div>
                 ) : (
-                  <Link to={isAdmin ? "/admin" : "/dashboard"}>
-                    <Button variant="ghost" size="sm">
-                      <User className="w-4 h-4 mr-2" />
-                      {isAdmin ? "Admin Panel" : "Dashboard"}
-                    </Button>
-                  </Link>
+                  <>
+                    {/* Show both admin and regular dashboard options for debugging */}
+                    {isAdmin && (
+                      <Link to="/admin">
+                        <Button variant="ghost" size="sm" className="bg-red-50 hover:bg-red-100 text-red-700">
+                          <User className="w-4 h-4 mr-2" />
+                          Admin Panel
+                        </Button>
+                      </Link>
+                    )}
+                    {!isAdmin && (
+                      <Link to="/dashboard">
+                        <Button variant="ghost" size="sm">
+                          <User className="w-4 h-4 mr-2" />
+                          Dashboard
+                        </Button>
+                      </Link>
+                    )}
+                    {/* Debug info - remove after testing */}
+                    <span className="text-xs text-gray-400">
+                      Role: {profile?.role || 'unknown'}
+                    </span>
+                  </>
                 )}
                 <Button variant="ghost" size="sm" onClick={logout}>
                   Logout
