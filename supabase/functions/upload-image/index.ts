@@ -7,40 +7,89 @@ const corsHeaders = {
 }
 
 Deno.serve(async (req) => {
+  console.log('=== Image Upload Function Started ===')
+  console.log('Request method:', req.method)
+  console.log('Request URL:', req.url)
+
   // Handle CORS preflight requests
   if (req.method === 'OPTIONS') {
+    console.log('Handling CORS preflight request')
     return new Response(null, { headers: corsHeaders });
   }
 
   try {
-    const supabaseClient = createClient(
-      Deno.env.get('SUPABASE_URL') ?? '',
-      Deno.env.get('SUPABASE_ANON_KEY') ?? '',
-      {
-        global: {
-          headers: { Authorization: req.headers.get('Authorization')! },
-        },
-      }
-    )
+    // Initialize Supabase client
+    const supabaseUrl = Deno.env.get('SUPABASE_URL')
+    const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY')
+    
+    console.log('Supabase URL exists:', !!supabaseUrl)
+    console.log('Supabase Anon Key exists:', !!supabaseAnonKey)
+
+    if (!supabaseUrl || !supabaseAnonKey) {
+      console.error('Missing Supabase configuration')
+      return new Response(
+        JSON.stringify({ error: 'Server configuration error: Missing Supabase config' }),
+        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      )
+    }
+
+    const supabaseClient = createClient(supabaseUrl, supabaseAnonKey, {
+      global: {
+        headers: { Authorization: req.headers.get('Authorization')! },
+      },
+    })
 
     // Get the current user
+    console.log('Getting user from auth header')
     const { data: { user }, error: userError } = await supabaseClient.auth.getUser()
-    if (userError || !user) {
+    
+    if (userError) {
       console.error('Authentication error:', userError)
       return new Response(
-        JSON.stringify({ error: 'Unauthorized' }),
+        JSON.stringify({ error: 'Authentication failed', details: userError.message }),
         { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       )
     }
 
+    if (!user) {
+      console.error('No user found in request')
+      return new Response(
+        JSON.stringify({ error: 'User not authenticated' }),
+        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      )
+    }
+
+    console.log('User authenticated:', user.id)
+
     // Parse form data
-    const formData = await req.formData()
+    console.log('Parsing form data')
+    let formData
+    try {
+      formData = await req.formData()
+    } catch (error) {
+      console.error('Error parsing form data:', error)
+      return new Response(
+        JSON.stringify({ error: 'Invalid form data', details: error.message }),
+        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      )
+    }
+
     const file = formData.get('file') as File
     const listingId = formData.get('listingId') as string
     const isPrimary = formData.get('isPrimary') === 'true'
     const altText = formData.get('altText') as string
 
+    console.log('Form data parsed:')
+    console.log('- File exists:', !!file)
+    console.log('- File name:', file?.name)
+    console.log('- File size:', file?.size)
+    console.log('- File type:', file?.type)
+    console.log('- Listing ID:', listingId)
+    console.log('- Is Primary:', isPrimary)
+    console.log('- Alt Text:', altText)
+
     if (!file || !listingId) {
+      console.error('Missing required fields')
       return new Response(
         JSON.stringify({ error: 'File and listing ID are required' }),
         { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
@@ -50,6 +99,7 @@ Deno.serve(async (req) => {
     // Validate file type and size
     const allowedTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
     if (!allowedTypes.includes(file.type)) {
+      console.error('Invalid file type:', file.type)
       return new Response(
         JSON.stringify({ error: 'Invalid file type. Please upload JPEG, PNG, GIF, or WebP images.' }),
         { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
@@ -58,6 +108,7 @@ Deno.serve(async (req) => {
 
     const maxSize = 10 * 1024 * 1024 // 10MB
     if (file.size > maxSize) {
+      console.error('File too large:', file.size)
       return new Response(
         JSON.stringify({ error: 'File too large. Maximum size is 10MB.' }),
         { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
@@ -65,6 +116,7 @@ Deno.serve(async (req) => {
     }
 
     // Verify user owns the listing
+    console.log('Verifying listing ownership')
     const { data: listing, error: listingError } = await supabaseClient
       .from('listings')
       .select('id, owner_id')
@@ -72,11 +124,50 @@ Deno.serve(async (req) => {
       .eq('owner_id', user.id)
       .single()
 
-    if (listingError || !listing) {
+    if (listingError) {
       console.error('Listing verification error:', listingError)
+      return new Response(
+        JSON.stringify({ error: 'Listing not found or access denied', details: listingError.message }),
+        { status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      )
+    }
+
+    if (!listing) {
+      console.error('Listing not found or user does not own it')
       return new Response(
         JSON.stringify({ error: 'Listing not found or access denied' }),
         { status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      )
+    }
+
+    console.log('Listing ownership verified')
+
+    // Check Cloudflare R2 configuration
+    const accountId = Deno.env.get('CLOUDFLARE_ACCOUNT_ID')
+    const accessKeyId = Deno.env.get('CLOUDFLARE_R2_ACCESS_KEY_ID')
+    const secretAccessKey = Deno.env.get('CLOUDFLARE_R2_SECRET_ACCESS_KEY')
+    const bucketName = Deno.env.get('CLOUDFLARE_R2_BUCKET_NAME')
+
+    console.log('Cloudflare R2 config check:')
+    console.log('- Account ID exists:', !!accountId)
+    console.log('- Access Key ID exists:', !!accessKeyId)
+    console.log('- Secret Access Key exists:', !!secretAccessKey)
+    console.log('- Bucket Name exists:', !!bucketName)
+
+    if (!accountId || !accessKeyId || !secretAccessKey || !bucketName) {
+      console.error('Missing Cloudflare R2 configuration')
+      const missing = []
+      if (!accountId) missing.push('CLOUDFLARE_ACCOUNT_ID')
+      if (!accessKeyId) missing.push('CLOUDFLARE_R2_ACCESS_KEY_ID')
+      if (!secretAccessKey) missing.push('CLOUDFLARE_R2_SECRET_ACCESS_KEY')
+      if (!bucketName) missing.push('CLOUDFLARE_R2_BUCKET_NAME')
+      
+      return new Response(
+        JSON.stringify({ 
+          error: 'Server configuration error: Missing Cloudflare R2 credentials',
+          missing: missing
+        }),
+        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       )
     }
 
@@ -86,24 +177,16 @@ Deno.serve(async (req) => {
     const extension = file.name.split('.').pop()
     const filename = `listing-${listingId}/${timestamp}-${random}.${extension}`
 
-    // Upload to Cloudflare R2
-    const accountId = Deno.env.get('CLOUDFLARE_ACCOUNT_ID')
-    const accessKeyId = Deno.env.get('CLOUDFLARE_R2_ACCESS_KEY_ID')
-    const secretAccessKey = Deno.env.get('CLOUDFLARE_R2_SECRET_ACCESS_KEY')
-    const bucketName = Deno.env.get('CLOUDFLARE_R2_BUCKET_NAME')
+    console.log('Generated filename:', filename)
 
-    if (!accountId || !accessKeyId || !secretAccessKey || !bucketName) {
-      console.error('Missing Cloudflare R2 configuration')
-      return new Response(
-        JSON.stringify({ error: 'Server configuration error' }),
-        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      )
-    }
-
-    const r2Endpoint = `https://${accountId}.r2.cloudflarestorage.com`
+    // Prepare file for upload
+    console.log('Converting file to buffer')
     const fileBuffer = await file.arrayBuffer()
+    console.log('File buffer size:', fileBuffer.byteLength)
 
     // Create AWS v4 signature for R2
+    console.log('Creating AWS signature')
+    const r2Endpoint = `https://${accountId}.r2.cloudflarestorage.com`
     const region = 'auto'
     const service = 's3'
     const now = new Date()
@@ -176,7 +259,10 @@ Deno.serve(async (req) => {
 
     const authorization = `AWS4-HMAC-SHA256 Credential=${accessKeyId}/${credentialScope}, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=${signatureHex}`
 
+    console.log('AWS signature created successfully')
+
     // Upload to R2
+    console.log('Uploading to R2:', `${r2Endpoint}/${bucketName}/${filename}`)
     const uploadResponse = await fetch(`${r2Endpoint}/${bucketName}/${filename}`, {
       method: 'PUT',
       headers: {
@@ -188,24 +274,41 @@ Deno.serve(async (req) => {
       body: fileBuffer,
     })
 
+    console.log('R2 upload response status:', uploadResponse.status)
+    
     if (!uploadResponse.ok) {
-      console.error('R2 upload failed:', await uploadResponse.text())
+      const errorText = await uploadResponse.text()
+      console.error('R2 upload failed:', errorText)
       return new Response(
-        JSON.stringify({ error: 'Failed to upload file' }),
+        JSON.stringify({ 
+          error: 'Failed to upload file to storage',
+          details: `Status: ${uploadResponse.status}, Response: ${errorText}`
+        }),
         { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       )
     }
 
+    console.log('File uploaded to R2 successfully')
+
     // Get current image count for order_index
-    const { count } = await supabaseClient
+    console.log('Getting current image count')
+    const { count, error: countError } = await supabaseClient
       .from('images')
       .select('*', { count: 'exact', head: true })
       .eq('listing_id', listingId)
 
+    if (countError) {
+      console.error('Error getting image count:', countError)
+    }
+
     const orderIndex = (count || 0) + 1
+    console.log('New image order index:', orderIndex)
 
     // Save image metadata to database
     const imageUrl = `https://pub-${bucketName}.r2.dev/${filename}`
+    console.log('Saving image metadata to database')
+    console.log('Image URL:', imageUrl)
+
     const { data: imageData, error: imageError } = await supabaseClient
       .from('images')
       .insert({
@@ -224,12 +327,16 @@ Deno.serve(async (req) => {
     if (imageError) {
       console.error('Database error:', imageError)
       return new Response(
-        JSON.stringify({ error: 'Failed to save image metadata' }),
+        JSON.stringify({ 
+          error: 'Failed to save image metadata',
+          details: imageError.message
+        }),
         { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       )
     }
 
-    console.log('Image uploaded successfully:', imageUrl)
+    console.log('Image metadata saved successfully')
+    console.log('=== Image Upload Function Completed Successfully ===')
 
     return new Response(
       JSON.stringify({ 
@@ -244,9 +351,17 @@ Deno.serve(async (req) => {
     )
 
   } catch (error) {
-    console.error('Unexpected error:', error)
+    console.error('=== Unexpected error in image upload function ===')
+    console.error('Error name:', error.name)
+    console.error('Error message:', error.message)
+    console.error('Error stack:', error.stack)
+    
     return new Response(
-      JSON.stringify({ error: 'Internal server error' }),
+      JSON.stringify({ 
+        error: 'Internal server error',
+        details: error.message,
+        type: error.name
+      }),
       { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     )
   }

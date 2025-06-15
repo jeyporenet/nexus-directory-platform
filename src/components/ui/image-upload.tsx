@@ -1,4 +1,3 @@
-
 import React, { useState, useCallback } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { supabase } from '@/integrations/supabase/client';
@@ -6,8 +5,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
-import { Upload, X, Image as ImageIcon, Loader2 } from 'lucide-react';
+import { Upload, X, Image as ImageIcon, Loader2, AlertCircle } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 
 interface ImageUploadProps {
   listingId?: string;
@@ -24,9 +24,11 @@ export const ImageUpload: React.FC<ImageUploadProps> = ({
 }) => {
   const [uploading, setUploading] = useState(false);
   const [previews, setPreviews] = useState<{ file: File; preview: string; altText: string }[]>([]);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const { toast } = useToast();
 
   const onDrop = useCallback((acceptedFiles: File[]) => {
+    setUploadError(null); // Clear previous errors
     const remainingSlots = maxImages - currentImages.length - previews.length;
     const filesToProcess = acceptedFiles.slice(0, remainingSlots);
 
@@ -73,20 +75,35 @@ export const ImageUpload: React.FC<ImageUploadProps> = ({
 
   const uploadImages = async () => {
     if (!listingId || previews.length === 0) {
+      const error = "Listing ID is required and at least one image must be selected.";
+      setUploadError(error);
       toast({
         title: "Error",
-        description: "Listing ID is required and at least one image must be selected.",
+        description: error,
         variant: "destructive",
       });
       return;
     }
 
     setUploading(true);
+    setUploadError(null);
 
     try {
+      console.log('Starting image upload process...');
+      console.log('Number of images to upload:', previews.length);
+      console.log('Listing ID:', listingId);
+
       for (let i = 0; i < previews.length; i++) {
         const { file, altText } = previews[i];
         const isPrimary = currentImages.length === 0 && i === 0; // First image is primary if no current images
+
+        console.log(`Uploading image ${i + 1}/${previews.length}:`, {
+          fileName: file.name,
+          fileSize: file.size,
+          fileType: file.type,
+          isPrimary,
+          altText
+        });
 
         const formData = new FormData();
         formData.append('file', file);
@@ -99,8 +116,16 @@ export const ImageUpload: React.FC<ImageUploadProps> = ({
         });
 
         if (error) {
-          throw error;
+          console.error('Upload error for image', i + 1, ':', error);
+          throw new Error(`Upload failed: ${error.message || 'Unknown error'}`);
         }
+
+        if (!data) {
+          console.error('No data returned from upload function for image', i + 1);
+          throw new Error('No response data from upload function');
+        }
+
+        console.log('Upload successful for image', i + 1, ':', data);
 
         if (data?.image && onImageUploaded) {
           onImageUploaded(data.image);
@@ -118,9 +143,12 @@ export const ImageUpload: React.FC<ImageUploadProps> = ({
 
     } catch (error) {
       console.error('Upload error:', error);
+      const errorMessage = error instanceof Error ? error.message : 'Failed to upload images. Please try again.';
+      setUploadError(errorMessage);
+      
       toast({
         title: "Upload failed",
-        description: "Failed to upload images. Please try again.",
+        description: errorMessage,
         variant: "destructive",
       });
     } finally {
@@ -132,6 +160,16 @@ export const ImageUpload: React.FC<ImageUploadProps> = ({
 
   return (
     <div className="space-y-6">
+      {/* Error Display */}
+      {uploadError && (
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertDescription>
+            {uploadError}
+          </AlertDescription>
+        </Alert>
+      )}
+
       {/* Upload Area */}
       {canUploadMore && (
         <div
