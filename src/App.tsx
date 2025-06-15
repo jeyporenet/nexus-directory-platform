@@ -9,6 +9,8 @@ import Search from '@/pages/Search';
 import CategoryView from '@/pages/CategoryView';
 import ListingDetail from '@/pages/ListingDetail';
 import AddListing from '@/pages/AddListing';
+import EditListing from '@/pages/EditListing';
+import MyListings from '@/pages/MyListings';
 import Login from '@/pages/Login';
 import Signup from '@/pages/Signup';
 import Dashboard from '@/pages/Dashboard';
@@ -38,6 +40,8 @@ function App() {
                   <Route path="/category/:slug" element={<CategoryView />} />
                   <Route path="/listing/:slug" element={<ListingDetail />} />
                   <Route path="/add-listing" element={<AddListing />} />
+                  <Route path="/listing/:id/edit" element={<EditListing />} />
+                  <Route path="/my-listings" element={<MyListings />} />
                   <Route path="/login" element={<Login />} />
                   <Route path="/signup" element={<Signup />} />
                   <Route path="/dashboard" element={<Dashboard />} />

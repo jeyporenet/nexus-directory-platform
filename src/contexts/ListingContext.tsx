@@ -36,6 +36,7 @@ interface ListingContextType {
   getListingBySlug: (slug: string) => Listing | undefined;
   getListingsByCategory: (categoryId: string) => Listing[];
   getFeaturedListings: () => Listing[];
+  getUserListings: (userId: string) => Listing[];
   searchListings: (query: string, location?: string) => Listing[];
   addListing: (listing: Omit<Listing, 'id' | 'created_at' | 'updated_at'>) => Promise<void>;
   updateListing: (id: string, updates: Partial<Listing>) => Promise<void>;
@@ -99,6 +100,10 @@ export const ListingProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const getFeaturedListings = () => {
     return listings.filter(listing => listing.is_featured && listing.status === 'active');
+  };
+
+  const getUserListings = (userId: string) => {
+    return listings.filter(listing => listing.owner_id === userId);
   };
 
   const searchListings = (query: string, location?: string) => {
@@ -183,6 +188,7 @@ export const ListingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     getListingBySlug,
     getListingsByCategory,
     getFeaturedListings,
+    getUserListings,
     searchListings,
     addListing,
     updateListing,
