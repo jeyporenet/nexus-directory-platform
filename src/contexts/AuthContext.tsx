@@ -1,20 +1,25 @@
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { User, Session } from '@supabase/supabase-js';
+import { supabase } from '@/integrations/supabase/client';
 
-export interface User {
+export interface Profile {
   id: string;
   email: string;
-  role: 'seeker' | 'business' | 'admin';
   name: string;
-  created_at: string;
+  role: 'seeker' | 'business' | 'admin';
   status: 'active' | 'suspended';
+  created_at: string;
+  updated_at: string;
 }
 
 interface AuthContextType {
   user: User | null;
+  profile: Profile | null;
+  session: Session | null;
   login: (email: string, password: string) => Promise<void>;
   signup: (email: string, password: string, name: string, role: 'seeker' | 'business') => Promise<void>;
-  logout: () => void;
+  logout: () => Promise<void>;
   loading: boolean;
   isAuthenticated: boolean;
   isAdmin: boolean;
@@ -33,39 +38,79 @@ export const useAuth = () => {
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    // Check for stored user session
-    const storedUser = localStorage.getItem('nexus_user');
-    if (storedUser) {
-      try {
-        setUser(JSON.parse(storedUser));
-      } catch (error) {
-        console.error('Error parsing stored user:', error);
-        localStorage.removeItem('nexus_user');
+  const fetchProfile = async (userId: string) => {
+    try {
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', userId)
+        .single();
+
+      if (error) {
+        console.error('Error fetching profile:', error);
+        return;
       }
+
+      setProfile(data);
+    } catch (error) {
+      console.error('Error fetching profile:', error);
     }
-    setLoading(false);
+  };
+
+  useEffect(() => {
+    // Set up auth state listener
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(
+      async (event, session) => {
+        console.log('Auth state changed:', event, session);
+        setSession(session);
+        setUser(session?.user ?? null);
+        
+        if (session?.user) {
+          // Fetch user profile data
+          setTimeout(() => {
+            fetchProfile(session.user.id);
+          }, 0);
+        } else {
+          setProfile(null);
+        }
+        
+        setLoading(false);
+      }
+    );
+
+    // Check for existing session
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setSession(session);
+      setUser(session?.user ?? null);
+      
+      if (session?.user) {
+        fetchProfile(session.user.id);
+      }
+      
+      setLoading(false);
+    });
+
+    return () => subscription.unsubscribe();
   }, []);
 
   const login = async (email: string, password: string) => {
     setLoading(true);
     try {
-      // Simulate API call - replace with actual authentication
-      const mockUser: User = {
-        id: '1',
+      const { error } = await supabase.auth.signInWithPassword({
         email,
-        role: email.includes('admin') ? 'admin' : email.includes('business') ? 'business' : 'seeker',
-        name: email.split('@')[0],
-        created_at: new Date().toISOString(),
-        status: 'active'
-      };
-      
-      setUser(mockUser);
-      localStorage.setItem('nexus_user', JSON.stringify(mockUser));
+        password,
+      });
+
+      if (error) {
+        throw error;
+      }
     } catch (error) {
-      throw new Error('Login failed');
+      console.error('Login error:', error);
+      throw error;
     } finally {
       setLoading(false);
     }
@@ -74,39 +119,54 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const signup = async (email: string, password: string, name: string, role: 'seeker' | 'business') => {
     setLoading(true);
     try {
-      // Simulate API call - replace with actual authentication
-      const mockUser: User = {
-        id: Date.now().toString(),
-        email,
-        role,
-        name,
-        created_at: new Date().toISOString(),
-        status: 'active'
-      };
+      const redirectUrl = `${window.location.origin}/`;
       
-      setUser(mockUser);
-      localStorage.setItem('nexus_user', JSON.stringify(mockUser));
+      const { error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          emailRedirectTo: redirectUrl,
+          data: {
+            name,
+            role,
+          },
+        },
+      });
+
+      if (error) {
+        throw error;
+      }
     } catch (error) {
-      throw new Error('Signup failed');
+      console.error('Signup error:', error);
+      throw error;
     } finally {
       setLoading(false);
     }
   };
 
-  const logout = () => {
-    setUser(null);
-    localStorage.removeItem('nexus_user');
+  const logout = async () => {
+    try {
+      const { error } = await supabase.auth.signOut();
+      if (error) {
+        throw error;
+      }
+    } catch (error) {
+      console.error('Logout error:', error);
+      throw error;
+    }
   };
 
   const value = {
     user,
+    profile,
+    session,
     login,
     signup,
     logout,
     loading,
     isAuthenticated: !!user,
-    isAdmin: user?.role === 'admin',
-    isBusiness: user?.role === 'business' || user?.role === 'admin'
+    isAdmin: profile?.role === 'admin',
+    isBusiness: profile?.role === 'business' || profile?.role === 'admin',
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

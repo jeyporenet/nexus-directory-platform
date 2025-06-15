@@ -1,5 +1,6 @@
 
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useContext, useState, useEffect } from 'react';
+import { supabase } from '@/integrations/supabase/client';
 
 export interface Listing {
   id: string;
@@ -36,10 +37,11 @@ interface ListingContextType {
   getListingsByCategory: (categoryId: string) => Listing[];
   getFeaturedListings: () => Listing[];
   searchListings: (query: string, location?: string) => Listing[];
-  addListing: (listing: Omit<Listing, 'id' | 'created_at' | 'updated_at'>) => void;
-  updateListing: (id: string, updates: Partial<Listing>) => void;
-  deleteListing: (id: string) => void;
+  addListing: (listing: Omit<Listing, 'id' | 'created_at' | 'updated_at'>) => Promise<void>;
+  updateListing: (id: string, updates: Partial<Listing>) => Promise<void>;
+  deleteListing: (id: string) => Promise<void>;
   loading: boolean;
+  refreshListings: () => Promise<void>;
 }
 
 const ListingContext = createContext<ListingContextType | undefined>(undefined);
@@ -52,58 +54,35 @@ export const useListings = () => {
   return context;
 };
 
-// Mock data for demonstration
-const mockListings: Listing[] = [
-  {
-    id: '1',
-    name: 'Tony\'s Italian Kitchen',
-    slug: 'tonys-italian-kitchen',
-    description: 'Authentic Italian cuisine with fresh ingredients and traditional recipes.',
-    category_id: '1',
-    owner_id: 'user1',
-    address: '123 Main St',
-    city: 'New York',
-    state: 'NY',
-    country: 'USA',
-    postal_code: '10001',
-    phone: '(555) 123-4567',
-    website: 'https://tonysitalian.com',
-    is_featured: true,
-    is_premium: true,
-    status: 'active',
-    average_rating: 4.5,
-    review_count: 127,
-    is_open_now: true,
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z'
-  },
-  {
-    id: '2',
-    name: 'Downtown Medical Center',
-    slug: 'downtown-medical-center',
-    description: 'Comprehensive healthcare services with experienced professionals.',
-    category_id: '2',
-    owner_id: 'user2',
-    address: '456 Health Blvd',
-    city: 'New York',
-    state: 'NY',
-    country: 'USA',
-    postal_code: '10002',
-    phone: '(555) 987-6543',
-    is_featured: true,
-    is_premium: true,
-    status: 'active',
-    average_rating: 4.8,
-    review_count: 89,
-    is_open_now: false,
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z'
-  }
-];
-
 export const ListingProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [listings, setListings] = useState<Listing[]>(mockListings);
-  const [loading, setLoading] = useState(false);
+  const [listings, setListings] = useState<Listing[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const fetchListings = async () => {
+    try {
+      setLoading(true);
+      const { data, error } = await supabase
+        .from('listings')
+        .select('*')
+        .eq('status', 'active')
+        .order('created_at', { ascending: false });
+
+      if (error) {
+        console.error('Error fetching listings:', error);
+        return;
+      }
+
+      setListings(data || []);
+    } catch (error) {
+      console.error('Error fetching listings:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchListings();
+  }, []);
 
   const getListing = (id: string) => {
     return listings.find(listing => listing.id === id);
@@ -132,28 +111,69 @@ export const ListingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     });
   };
 
-  const addListing = (listingData: Omit<Listing, 'id' | 'created_at' | 'updated_at'>) => {
-    const newListing: Listing = {
-      ...listingData,
-      id: Date.now().toString(),
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString()
-    };
-    setListings(prev => [...prev, newListing]);
+  const addListing = async (listingData: Omit<Listing, 'id' | 'created_at' | 'updated_at'>) => {
+    try {
+      const { data, error } = await supabase
+        .from('listings')
+        .insert([listingData])
+        .select()
+        .single();
+
+      if (error) {
+        throw error;
+      }
+
+      setListings(prev => [data, ...prev]);
+    } catch (error) {
+      console.error('Error adding listing:', error);
+      throw error;
+    }
   };
 
-  const updateListing = (id: string, updates: Partial<Listing>) => {
-    setListings(prev => 
-      prev.map(listing => 
-        listing.id === id 
-          ? { ...listing, ...updates, updated_at: new Date().toISOString() }
-          : listing
-      )
-    );
+  const updateListing = async (id: string, updates: Partial<Listing>) => {
+    try {
+      const { data, error } = await supabase
+        .from('listings')
+        .update(updates)
+        .eq('id', id)
+        .select()
+        .single();
+
+      if (error) {
+        throw error;
+      }
+
+      setListings(prev => 
+        prev.map(listing => 
+          listing.id === id ? { ...listing, ...data } : listing
+        )
+      );
+    } catch (error) {
+      console.error('Error updating listing:', error);
+      throw error;
+    }
   };
 
-  const deleteListing = (id: string) => {
-    setListings(prev => prev.filter(listing => listing.id !== id));
+  const deleteListing = async (id: string) => {
+    try {
+      const { error } = await supabase
+        .from('listings')
+        .delete()
+        .eq('id', id);
+
+      if (error) {
+        throw error;
+      }
+
+      setListings(prev => prev.filter(listing => listing.id !== id));
+    } catch (error) {
+      console.error('Error deleting listing:', error);
+      throw error;
+    }
+  };
+
+  const refreshListings = async () => {
+    await fetchListings();
   };
 
   const value = {
@@ -166,7 +186,8 @@ export const ListingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     addListing,
     updateListing,
     deleteListing,
-    loading
+    loading,
+    refreshListings,
   };
 
   return <ListingContext.Provider value={value}>{children}</ListingContext.Provider>;

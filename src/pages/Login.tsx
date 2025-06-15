@@ -26,10 +26,11 @@ const Login = () => {
         description: "You have successfully logged in.",
       });
       navigate('/dashboard');
-    } catch (error) {
+    } catch (error: any) {
+      console.error('Login error:', error);
       toast({
         title: "Login failed",
-        description: "Please check your credentials and try again.",
+        description: error.message || "Please check your credentials and try again.",
         variant: "destructive",
       });
     } finally {
@@ -95,12 +96,6 @@ const Login = () => {
                 Sign up
               </Link>
             </p>
-          </div>
-
-          <div className="mt-6 text-center text-sm text-gray-500">
-            <p>Demo accounts:</p>
-            <p>Admin: admin@nexus.com | Business: business@nexus.com | User: user@nexus.com</p>
-            <p>Password: any password works</p>
           </div>
         </div>
       </div>

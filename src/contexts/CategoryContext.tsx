@@ -1,5 +1,6 @@
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { supabase } from '@/integrations/supabase/client';
 
 export interface Category {
   id: string;
@@ -18,10 +19,11 @@ interface CategoryContextType {
   getCategoryBySlug: (slug: string) => Category | undefined;
   getSubCategories: (parentId: string) => Category[];
   getRootCategories: () => Category[];
-  addCategory: (category: Omit<Category, 'id' | 'created_at'>) => void;
-  updateCategory: (id: string, updates: Partial<Category>) => void;
-  deleteCategory: (id: string) => void;
+  addCategory: (category: Omit<Category, 'id' | 'created_at'>) => Promise<void>;
+  updateCategory: (id: string, updates: Partial<Category>) => Promise<void>;
+  deleteCategory: (id: string) => Promise<void>;
   loading: boolean;
+  refreshCategories: () => Promise<void>;
 }
 
 const CategoryContext = createContext<CategoryContextType | undefined>(undefined);
@@ -34,77 +36,34 @@ export const useCategories = () => {
   return context;
 };
 
-// Mock data for demonstration
-const mockCategories: Category[] = [
-  {
-    id: '1',
-    name: 'Restaurants',
-    slug: 'restaurants',
-    description: 'Dining and food establishments',
-    order_index: 1,
-    created_at: '2024-01-01T00:00:00Z'
-  },
-  {
-    id: '2',
-    name: 'Healthcare',
-    slug: 'healthcare',
-    description: 'Medical services and practitioners',
-    order_index: 2,
-    created_at: '2024-01-01T00:00:00Z'
-  },
-  {
-    id: '3',
-    name: 'Automotive',
-    slug: 'automotive',
-    description: 'Car services and dealerships',
-    order_index: 3,
-    created_at: '2024-01-01T00:00:00Z'
-  },
-  {
-    id: '4',
-    name: 'Home Services',
-    slug: 'home-services',
-    description: 'Contractors and home improvement',
-    order_index: 4,
-    created_at: '2024-01-01T00:00:00Z'
-  },
-  {
-    id: '5',
-    name: 'Shopping',
-    slug: 'shopping',
-    description: 'Retail stores and shopping',
-    order_index: 5,
-    created_at: '2024-01-01T00:00:00Z'
-  },
-  {
-    id: '6',
-    name: 'Beauty & Spa',
-    slug: 'beauty-spa',
-    description: 'Beauty salons and spa services',
-    order_index: 6,
-    created_at: '2024-01-01T00:00:00Z'
-  },
-  {
-    id: '7',
-    name: 'Fitness',
-    slug: 'fitness',
-    description: 'Gyms and fitness centers',
-    order_index: 7,
-    created_at: '2024-01-01T00:00:00Z'
-  },
-  {
-    id: '8',
-    name: 'Education',
-    slug: 'education',
-    description: 'Schools and educational services',
-    order_index: 8,
-    created_at: '2024-01-01T00:00:00Z'
-  }
-];
-
 export const CategoryProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [categories, setCategories] = useState<Category[]>(mockCategories);
-  const [loading, setLoading] = useState(false);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const fetchCategories = async () => {
+    try {
+      setLoading(true);
+      const { data, error } = await supabase
+        .from('categories')
+        .select('*')
+        .order('order_index', { ascending: true });
+
+      if (error) {
+        console.error('Error fetching categories:', error);
+        return;
+      }
+
+      setCategories(data || []);
+    } catch (error) {
+      console.error('Error fetching categories:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchCategories();
+  }, []);
 
   const getCategory = (id: string) => {
     return categories.find(cat => cat.id === id);
@@ -122,23 +81,67 @@ export const CategoryProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return categories.filter(cat => !cat.parent_id).sort((a, b) => a.order_index - b.order_index);
   };
 
-  const addCategory = (categoryData: Omit<Category, 'id' | 'created_at'>) => {
-    const newCategory: Category = {
-      ...categoryData,
-      id: Date.now().toString(),
-      created_at: new Date().toISOString()
-    };
-    setCategories(prev => [...prev, newCategory]);
+  const addCategory = async (categoryData: Omit<Category, 'id' | 'created_at'>) => {
+    try {
+      const { data, error } = await supabase
+        .from('categories')
+        .insert([categoryData])
+        .select()
+        .single();
+
+      if (error) {
+        throw error;
+      }
+
+      setCategories(prev => [...prev, data]);
+    } catch (error) {
+      console.error('Error adding category:', error);
+      throw error;
+    }
   };
 
-  const updateCategory = (id: string, updates: Partial<Category>) => {
-    setCategories(prev => 
-      prev.map(cat => cat.id === id ? { ...cat, ...updates } : cat)
-    );
+  const updateCategory = async (id: string, updates: Partial<Category>) => {
+    try {
+      const { data, error } = await supabase
+        .from('categories')
+        .update(updates)
+        .eq('id', id)
+        .select()
+        .single();
+
+      if (error) {
+        throw error;
+      }
+
+      setCategories(prev => 
+        prev.map(cat => cat.id === id ? { ...cat, ...data } : cat)
+      );
+    } catch (error) {
+      console.error('Error updating category:', error);
+      throw error;
+    }
   };
 
-  const deleteCategory = (id: string) => {
-    setCategories(prev => prev.filter(cat => cat.id !== id && cat.parent_id !== id));
+  const deleteCategory = async (id: string) => {
+    try {
+      const { error } = await supabase
+        .from('categories')
+        .delete()
+        .eq('id', id);
+
+      if (error) {
+        throw error;
+      }
+
+      setCategories(prev => prev.filter(cat => cat.id !== id && cat.parent_id !== id));
+    } catch (error) {
+      console.error('Error deleting category:', error);
+      throw error;
+    }
+  };
+
+  const refreshCategories = async () => {
+    await fetchCategories();
   };
 
   const value = {
@@ -150,7 +153,8 @@ export const CategoryProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     addCategory,
     updateCategory,
     deleteCategory,
-    loading
+    loading,
+    refreshCategories,
   };
 
   return <CategoryContext.Provider value={value}>{children}</CategoryContext.Provider>;

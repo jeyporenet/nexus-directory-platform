@@ -4,18 +4,16 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
 
 const Signup = () => {
-  const [formData, setFormData] = useState({
-    name: '',
-    email: '',
-    password: '',
-    confirmPassword: '',
-    role: 'seeker' as 'seeker' | 'business'
-  });
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [name, setName] = useState('');
+  const [role, setRole] = useState<'seeker' | 'business'>('seeker');
   const [loading, setLoading] = useState(false);
   const { signup } = useAuth();
   const { toast } = useToast();
@@ -24,10 +22,19 @@ const Signup = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
-    if (formData.password !== formData.confirmPassword) {
+    if (password !== confirmPassword) {
       toast({
-        title: "Passwords don't match",
-        description: "Please make sure your passwords match.",
+        title: "Password mismatch",
+        description: "Passwords do not match. Please try again.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (password.length < 6) {
+      toast({
+        title: "Password too short",
+        description: "Password must be at least 6 characters long.",
         variant: "destructive",
       });
       return;
@@ -36,16 +43,17 @@ const Signup = () => {
     setLoading(true);
 
     try {
-      await signup(formData.email, formData.password, formData.name, formData.role);
+      await signup(email, password, name, role);
       toast({
         title: "Account created!",
-        description: "Welcome to Nexus Directory.",
+        description: "Please check your email to verify your account.",
       });
-      navigate('/dashboard');
-    } catch (error) {
+      navigate('/login');
+    } catch (error: any) {
+      console.error('Signup error:', error);
       toast({
         title: "Signup failed",
-        description: "Please try again later.",
+        description: error.message || "Please try again.",
         variant: "destructive",
       });
     } finally {
@@ -64,18 +72,18 @@ const Signup = () => {
               </div>
               <span className="text-xl font-bold text-gray-900">Nexus Directory</span>
             </Link>
-            <h1 className="text-2xl font-bold text-gray-900 mt-6">Create account</h1>
+            <h1 className="text-2xl font-bold text-gray-900 mt-6">Create your account</h1>
             <p className="text-gray-600 mt-2">Join our directory platform</p>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-6">
             <div>
-              <Label htmlFor="name">Full name</Label>
+              <Label htmlFor="name">Full Name</Label>
               <Input
                 id="name"
                 type="text"
-                value={formData.name}
-                onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
                 required
                 placeholder="Enter your full name"
                 className="mt-1"
@@ -87,8 +95,8 @@ const Signup = () => {
               <Input
                 id="email"
                 type="email"
-                value={formData.email}
-                onChange={(e) => setFormData(prev => ({ ...prev, email: e.target.value }))}
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
                 required
                 placeholder="Enter your email"
                 className="mt-1"
@@ -96,47 +104,44 @@ const Signup = () => {
             </div>
 
             <div>
+              <Label htmlFor="role">Account Type</Label>
+              <Select value={role} onValueChange={(value: 'seeker' | 'business') => setRole(value)}>
+                <SelectTrigger className="mt-1">
+                  <SelectValue placeholder="Select account type" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="seeker">Customer - Looking for businesses</SelectItem>
+                  <SelectItem value="business">Business - List my business</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div>
               <Label htmlFor="password">Password</Label>
               <Input
                 id="password"
                 type="password"
-                value={formData.password}
-                onChange={(e) => setFormData(prev => ({ ...prev, password: e.target.value }))}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
                 required
-                placeholder="Create a password"
+                placeholder="Enter your password"
                 className="mt-1"
+                minLength={6}
               />
             </div>
 
             <div>
-              <Label htmlFor="confirmPassword">Confirm password</Label>
+              <Label htmlFor="confirmPassword">Confirm Password</Label>
               <Input
                 id="confirmPassword"
                 type="password"
-                value={formData.confirmPassword}
-                onChange={(e) => setFormData(prev => ({ ...prev, confirmPassword: e.target.value }))}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
                 required
                 placeholder="Confirm your password"
                 className="mt-1"
+                minLength={6}
               />
-            </div>
-
-            <div>
-              <Label>Account type</Label>
-              <RadioGroup
-                value={formData.role}
-                onValueChange={(value) => setFormData(prev => ({ ...prev, role: value as 'seeker' | 'business' }))}
-                className="mt-2"
-              >
-                <div className="flex items-center space-x-2">
-                  <RadioGroupItem value="seeker" id="seeker" />
-                  <Label htmlFor="seeker">Individual (Looking for businesses)</Label>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <RadioGroupItem value="business" id="business" />
-                  <Label htmlFor="business">Business Owner (List my business)</Label>
-                </div>
-              </RadioGroup>
             </div>
 
             <Button
