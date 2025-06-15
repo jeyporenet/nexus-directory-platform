@@ -13,58 +13,10 @@ import { CategoryForm } from './CategoryForm';
 import { CategoryBulkActions } from './CategoryBulkActions';
 import { CategoryStatsModal } from './CategoryStatsModal';
 import { useToast } from '@/hooks/use-toast';
-import {
-  DndContext,
-  closestCenter,
-  KeyboardSensor,
-  PointerSensor,
-  useSensor,
-  useSensors,
-  DragEndEvent,
-} from '@dnd-kit/core';
-import {
-  arrayMove,
-  SortableContext,
-  sortableKeyboardCoordinates,
-  verticalListSortingStrategy,
-} from '@dnd-kit/sortable';
-import {
-  useSortable,
-} from '@dnd-kit/sortable';
-import { CSS } from '@dnd-kit/utilities';
 
 interface CategoryListProps {
   searchQuery?: string;
 }
-
-interface SortableRowProps {
-  category: Category;
-  level: number;
-  children: React.ReactNode;
-}
-
-const SortableRow: React.FC<SortableRowProps> = ({ category, level, children }) => {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id: category.id });
-
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isDragging ? 0.5 : 1,
-  };
-
-  return (
-    <TableRow ref={setNodeRef} style={style} className={isDragging ? 'relative z-50' : ''}>
-      {children}
-    </TableRow>
-  );
-};
 
 export const CategoryList: React.FC<CategoryListProps> = ({ searchQuery = '' }) => {
   const { categories, getRootCategories, getSubCategories, deleteCategory, updateCategory, loading, searchCategories } = useCategories();
@@ -74,17 +26,6 @@ export const CategoryList: React.FC<CategoryListProps> = ({ searchQuery = '' }) 
   const [selectedCategories, setSelectedCategories] = useState<Set<string>>(new Set());
   const [showStats, setShowStats] = useState<Category | null>(null);
   const { toast } = useToast();
-
-  const sensors = useSensors(
-    useSensor(PointerSensor, {
-      activationConstraint: {
-        distance: 8,
-      },
-    }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-    })
-  );
 
   // Filter categories based on search query
   const filteredCategories = searchQuery 
@@ -174,62 +115,6 @@ export const CategoryList: React.FC<CategoryListProps> = ({ searchQuery = '' }) 
     }
   };
 
-  const handleDragEnd = async (event: DragEndEvent) => {
-    const { active, over } = event;
-
-    if (!over || active.id === over.id) {
-      return;
-    }
-
-    const activeCategory = categories.find(cat => cat.id === active.id);
-    const overCategory = categories.find(cat => cat.id === over.id);
-
-    if (!activeCategory || !overCategory) {
-      return;
-    }
-
-    // Only allow reordering within the same parent level
-    if (activeCategory.parent_id !== overCategory.parent_id) {
-      toast({
-        title: "Cannot reorder",
-        description: "Categories can only be reordered within the same parent level.",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    const parentId = activeCategory.parent_id;
-    const siblingCategories = categories
-      .filter(cat => cat.parent_id === parentId)
-      .sort((a, b) => a.order_index - b.order_index);
-
-    const oldIndex = siblingCategories.findIndex(cat => cat.id === active.id);
-    const newIndex = siblingCategories.findIndex(cat => cat.id === over.id);
-
-    const reorderedCategories = arrayMove(siblingCategories, oldIndex, newIndex);
-
-    try {
-      // Update order_index for all affected categories
-      for (let i = 0; i < reorderedCategories.length; i++) {
-        const category = reorderedCategories[i];
-        if (category.order_index !== i) {
-          await updateCategory(category.id, { order_index: i });
-        }
-      }
-
-      toast({
-        title: "Categories reordered",
-        description: "Category order has been updated successfully.",
-      });
-    } catch (error) {
-      toast({
-        title: "Error reordering categories",
-        description: "Please try again later.",
-        variant: "destructive",
-      });
-    }
-  };
-
   const getCategoryStats = (categoryId: string) => {
     const directListings = listings.filter(listing => listing.category_id === categoryId);
     const subCategories = getSubCategories(categoryId);
@@ -278,14 +163,14 @@ export const CategoryList: React.FC<CategoryListProps> = ({ searchQuery = '' }) 
 
     return (
       <React.Fragment key={category.id}>
-        <SortableRow category={category} level={level}>
+        <TableRow>
           <TableCell>
             <div className="flex items-center gap-2">
               <Checkbox
                 checked={isSelected}
                 onCheckedChange={() => toggleSelected(category.id)}
               />
-              <div className="cursor-grab" {...(level === 0 ? {} : { style: { visibility: 'hidden' } })}>
+              <div className="cursor-grab">
                 <GripVertical className="h-4 w-4 text-gray-400" />
               </div>
             </div>
@@ -377,7 +262,7 @@ export const CategoryList: React.FC<CategoryListProps> = ({ searchQuery = '' }) 
               </Button>
             </div>
           </TableCell>
-        </SortableRow>
+        </TableRow>
         {!searchQuery && isExpanded && subCategories.map(subCategory => renderCategoryRow(subCategory, level + 1))}
       </React.Fragment>
     );
@@ -412,42 +297,6 @@ export const CategoryList: React.FC<CategoryListProps> = ({ searchQuery = '' }) 
                 <Download className="h-3 w-3" />
                 Export
               </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className="flex items-center gap-1"
-                onClick={() => {
-                  const input = document.createElement('input');
-                  input.type = 'file';
-                  input.accept = '.json';
-                  input.onchange = (e) => {
-                    const file = (e.target as HTMLInputElement).files?.[0];
-                    if (file) {
-                      const reader = new FileReader();
-                      reader.onload = (event) => {
-                        try {
-                          const data = JSON.parse(event.target?.result as string);
-                          toast({
-                            title: "Import ready",
-                            description: "Category import functionality will be available in the next update.",
-                          });
-                        } catch (error) {
-                          toast({
-                            title: "Invalid file",
-                            description: "Please select a valid JSON file.",
-                            variant: "destructive",
-                          });
-                        }
-                      };
-                      reader.readAsText(file);
-                    }
-                  };
-                  input.click();
-                }}
-              >
-                <Upload className="h-3 w-3" />
-                Import
-              </Button>
             </div>
           </div>
         </CardHeader>
@@ -470,38 +319,27 @@ export const CategoryList: React.FC<CategoryListProps> = ({ searchQuery = '' }) 
               )}
             </div>
           ) : (
-            <DndContext
-              sensors={sensors}
-              collisionDetection={closestCenter}
-              onDragEnd={handleDragEnd}
-            >
-              <SortableContext
-                items={displayCategories.map(cat => cat.id)}
-                strategy={verticalListSortingStrategy}
-              >
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className="w-12">
-                        <Checkbox
-                          checked={selectedCategories.size === displayCategories.length}
-                          onCheckedChange={selectAll}
-                        />
-                      </TableHead>
-                      <TableHead>Name</TableHead>
-                      <TableHead>Slug</TableHead>
-                      <TableHead>Description</TableHead>
-                      <TableHead>Order</TableHead>
-                      <TableHead>Usage</TableHead>
-                      <TableHead>Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {displayCategories.map(category => renderCategoryRow(category))}
-                  </TableBody>
-                </Table>
-              </SortableContext>
-            </DndContext>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-12">
+                    <Checkbox
+                      checked={selectedCategories.size === displayCategories.length}
+                      onCheckedChange={selectAll}
+                    />
+                  </TableHead>
+                  <TableHead>Name</TableHead>
+                  <TableHead>Slug</TableHead>
+                  <TableHead>Description</TableHead>
+                  <TableHead>Order</TableHead>
+                  <TableHead>Usage</TableHead>
+                  <TableHead>Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {displayCategories.map(category => renderCategoryRow(category))}
+              </TableBody>
+            </Table>
           )}
         </CardContent>
       </Card>

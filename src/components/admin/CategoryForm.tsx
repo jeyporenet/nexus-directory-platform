@@ -17,8 +17,7 @@ import { X, AlertCircle, CheckCircle, Copy } from 'lucide-react';
 const categoryFormSchema = z.object({
   name: z.string()
     .min(2, 'Category name must be at least 2 characters')
-    .max(50, 'Category name must be less than 50 characters')
-    .regex(/^[a-zA-Z0-9\s&-]+$/, 'Category name can only contain letters, numbers, spaces, & and -'),
+    .max(50, 'Category name must be less than 50 characters'),
   description: z.string()
     .max(200, 'Description must be less than 200 characters')
     .optional(),
@@ -124,6 +123,8 @@ export const CategoryForm: React.FC<CategoryFormProps> = ({ category, onSuccess,
         description: data.description?.trim() || '',
         parent_id: data.parent_id || null,
         order_index: data.order_index,
+        status: 'active' as const,
+        meta: {},
       };
 
       if (isEditing) {
@@ -141,6 +142,7 @@ export const CategoryForm: React.FC<CategoryFormProps> = ({ category, onSuccess,
       }
 
       await refreshCategories();
+      form.reset();
       onSuccess();
     } catch (error: any) {
       console.error('Error saving category:', error);
@@ -194,7 +196,7 @@ export const CategoryForm: React.FC<CategoryFormProps> = ({ category, onSuccess,
                     />
                   </FormControl>
                   <FormDescription>
-                    Use a clear, descriptive name. Letters, numbers, spaces, & and - are allowed.
+                    Use a clear, descriptive name for your category.
                   </FormDescription>
                   <FormMessage />
                 </FormItem>

@@ -3,133 +3,138 @@ import React from 'react';
 import { useCategories } from '@/contexts/CategoryContext';
 import { useListings } from '@/contexts/ListingContext';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
+import { BarChart3, TrendingUp, Users, FileText } from 'lucide-react';
 
 export const CategoryAnalytics = () => {
-  const { categories, getRootCategories, getSubCategories } = useCategories();
+  const { categories } = useCategories();
   const { listings } = useListings();
 
-  const getCategoryListingCount = (categoryId: string) => {
-    return listings.filter(listing => listing.category_id === categoryId).length;
-  };
+  const totalListings = listings.length;
+  const categorizedListings = listings.filter(listing => listing.category_id).length;
+  const rootCategories = categories.filter(cat => !cat.parent_id);
+  const subCategories = categories.filter(cat => cat.parent_id);
 
-  const rootCategories = getRootCategories();
-  const categoryStats = rootCategories.map(category => {
-    const directListings = getCategoryListingCount(category.id);
-    const subcategories = getSubCategories(category.id);
-    const totalSubListings = subcategories.reduce((sum, subCat) => 
-      sum + getCategoryListingCount(subCat.id), 0
-    );
-    
+  const categoryStats = categories.map(category => {
+    const categoryListings = listings.filter(listing => listing.category_id === category.id);
     return {
       ...category,
-      directListings,
-      totalListings: directListings + totalSubListings,
-      subcategoryCount: subcategories.length
+      listingCount: categoryListings.length,
+      percentage: totalListings > 0 ? (categoryListings.length / totalListings) * 100 : 0,
     };
-  }).sort((a, b) => b.totalListings - a.totalListings);
+  }).sort((a, b) => b.listingCount - a.listingCount);
 
-  const totalListings = listings.length;
-  const maxListings = Math.max(...categoryStats.map(cat => cat.totalListings), 1);
+  const topCategories = categoryStats.slice(0, 5);
 
   return (
     <div className="space-y-6">
-      <Card>
-        <CardHeader>
-          <CardTitle>Category Performance</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-4">
-            {categoryStats.map((category) => (
-              <div key={category.id} className="space-y-2">
-                <div className="flex justify-between items-center">
-                  <div>
-                    <span className="font-medium">{category.name}</span>
-                    <div className="text-sm text-gray-500">
-                      {category.totalListings} listings • {category.subcategoryCount} subcategories
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <div className="font-medium">{category.totalListings}</div>
-                    <div className="text-sm text-gray-500">
-                      {totalListings > 0 ? Math.round((category.totalListings / totalListings) * 100) : 0}%
-                    </div>
-                  </div>
-                </div>
-                <Progress 
-                  value={(category.totalListings / maxListings) * 100} 
-                  className="h-2"
-                />
-              </div>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <Card>
+          <CardContent className="p-4 text-center">
+            <div className="text-2xl font-bold text-blue-600">{categories.length}</div>
+            <p className="text-sm text-gray-600">Total Categories</p>
+            <div className="text-xs text-gray-500 mt-1">
+              {rootCategories.length} root + {subCategories.length} sub
+            </div>
+          </CardContent>
+        </Card>
+        
+        <Card>
+          <CardContent className="p-4 text-center">
+            <div className="text-2xl font-bold text-green-600">{categorizedListings}</div>
+            <p className="text-sm text-gray-600">Categorized Listings</p>
+            <div className="text-xs text-gray-500 mt-1">
+              {totalListings > 0 ? Math.round((categorizedListings / totalListings) * 100) : 0}% coverage
+            </div>
+          </CardContent>
+        </Card>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <Card>
+          <CardContent className="p-4 text-center">
+            <div className="text-2xl font-bold text-purple-600">
+              {categories.length > 0 ? Math.round(categorizedListings / categories.length) : 0}
+            </div>
+            <p className="text-sm text-gray-600">Avg Listings/Category</p>
+            <div className="text-xs text-gray-500 mt-1">
+              Distribution efficiency
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-4 text-center">
+            <div className="text-2xl font-bold text-orange-600">
+              {topCategories.length > 0 ? topCategories[0].listingCount : 0}
+            </div>
+            <p className="text-sm text-gray-600">Most Popular</p>
+            <div className="text-xs text-gray-500 mt-1">
+              {topCategories.length > 0 ? topCategories[0].name : 'None'}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Card>
           <CardHeader>
-            <CardTitle>Category Distribution</CardTitle>
+            <CardTitle className="flex items-center gap-2">
+              <BarChart3 className="h-5 w-5" />
+              Top Categories by Listings
+            </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="space-y-3">
-              <div className="flex justify-between">
-                <span>Root Categories</span>
-                <span className="font-medium">{rootCategories.length}</span>
-              </div>
-              <div className="flex justify-between">
-                <span>Subcategories</span>
-                <span className="font-medium">{categories.length - rootCategories.length}</span>
-              </div>
-              <div className="flex justify-between">
-                <span>Empty Categories</span>
-                <span className="font-medium">
-                  {categories.filter(cat => getCategoryListingCount(cat.id) === 0).length}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span>Avg Depth</span>
-                <span className="font-medium">
-                  {rootCategories.length > 0 ? 
-                    (categories.length / rootCategories.length).toFixed(1) : '0'}
-                </span>
-              </div>
+            <div className="space-y-4">
+              {topCategories.map(category => (
+                <div key={category.id} className="space-y-2">
+                  <div className="flex justify-between items-center">
+                    <span className="text-sm font-medium">{category.name}</span>
+                    <Badge variant="outline">{category.listingCount} listings</Badge>
+                  </div>
+                  <Progress value={category.percentage} className="h-2" />
+                  <div className="text-xs text-gray-500">
+                    {category.percentage.toFixed(1)}% of all listings
+                  </div>
+                </div>
+              ))}
             </div>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader>
-            <CardTitle>Health Metrics</CardTitle>
+            <CardTitle className="flex items-center gap-2">
+              <TrendingUp className="h-5 w-5" />
+              Category Distribution
+            </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="space-y-3">
-              <div className="flex justify-between">
-                <span>Categories with Listings</span>
-                <span className="font-medium">
-                  {categories.filter(cat => getCategoryListingCount(cat.id) > 0).length}
-                </span>
+            <div className="space-y-4">
+              <div className="flex justify-between items-center">
+                <span className="text-sm">Active Categories</span>
+                <Badge variant="default">
+                  {categories.filter(cat => cat.status === 'active' || !cat.status).length}
+                </Badge>
               </div>
-              <div className="flex justify-between">
-                <span>Categorization Rate</span>
-                <span className="font-medium">
-                  {totalListings > 0 ? 
-                    Math.round((listings.filter(l => l.category_id).length / totalListings) * 100) : 0}%
-                </span>
+              <div className="flex justify-between items-center">
+                <span className="text-sm">Inactive Categories</span>
+                <Badge variant="secondary">
+                  {categories.filter(cat => cat.status === 'inactive').length}
+                </Badge>
               </div>
-              <div className="flex justify-between">
-                <span>Avg Listings per Category</span>
-                <span className="font-medium">
-                  {categories.length > 0 ? 
-                    Math.round(listings.filter(l => l.category_id).length / categories.length) : 0}
-                </span>
+              <div className="flex justify-between items-center">
+                <span className="text-sm">Archived Categories</span>
+                <Badge variant="outline">
+                  {categories.filter(cat => cat.status === 'archived').length}
+                </Badge>
               </div>
-              <div className="flex justify-between">
-                <span>Most Popular Category</span>
-                <span className="font-medium text-sm">
-                  {categoryStats[0]?.name.substring(0, 15) || 'N/A'}
-                  {categoryStats[0]?.name.length > 15 ? '...' : ''}
-                </span>
+              <div className="flex justify-between items-center">
+                <span className="text-sm">Empty Categories</span>
+                <Badge variant="destructive">
+                  {categories.filter(cat => 
+                    !listings.some(listing => listing.category_id === cat.id)
+                  ).length}
+                </Badge>
               </div>
             </div>
           </CardContent>
