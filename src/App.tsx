@@ -16,6 +16,7 @@ import AddListing from "./pages/AddListing";
 import ListingDetail from "./pages/ListingDetail";
 import CategoryView from "./pages/CategoryView";
 import AdminPanel from "./pages/AdminPanel";
+import CategoryManagement from "./pages/CategoryManagement";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -39,6 +40,7 @@ const App = () => (
                 <Route path="/listing/:slug" element={<ListingDetail />} />
                 <Route path="/category/:slug" element={<CategoryView />} />
                 <Route path="/admin" element={<AdminPanel />} />
+                <Route path="/admin/categories" element={<CategoryManagement />} />
                 {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
                 <Route path="*" element={<NotFound />} />
               </Routes>
