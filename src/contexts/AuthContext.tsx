@@ -1,3 +1,4 @@
+
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { User, Session } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
@@ -20,6 +21,7 @@ interface AuthContextType {
   signup: (email: string, password: string, name: string, role: 'seeker' | 'business') => Promise<void>;
   logout: () => Promise<void>;
   loading: boolean;
+  profileLoading: boolean;
   isAuthenticated: boolean;
   isAdmin: boolean;
   isBusiness: boolean;
@@ -40,9 +42,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [profile, setProfile] = useState<Profile | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
+  const [profileLoading, setProfileLoading] = useState(false);
 
   const fetchProfile = async (userId: string): Promise<Profile | null> => {
     try {
+      setProfileLoading(true);
       console.log('Fetching profile for user ID:', userId);
       const { data, error } = await supabase
         .from('profiles')
@@ -62,6 +66,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch (error) {
       console.error('Error fetching profile:', error);
       return null;
+    } finally {
+      setProfileLoading(false);
     }
   };
 
@@ -175,6 +181,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     signup,
     logout,
     loading,
+    profileLoading,
     isAuthenticated: !!user,
     isAdmin: profile?.role === 'admin',
     isBusiness: profile?.role === 'business' || profile?.role === 'admin',

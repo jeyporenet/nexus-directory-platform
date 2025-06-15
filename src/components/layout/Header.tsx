@@ -7,7 +7,7 @@ import { useAuth } from '@/contexts/AuthContext';
 
 export const Header = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const { user, logout, isAdmin } = useAuth();
+  const { user, logout, isAdmin, profileLoading } = useAuth();
 
   return (
     <header className="bg-white shadow-sm border-b">
@@ -41,12 +41,16 @@ export const Header = () => {
           <div className="flex items-center space-x-4">
             {user ? (
               <div className="flex items-center space-x-2">
-                <Link to={isAdmin ? "/admin" : "/dashboard"}>
-                  <Button variant="ghost" size="sm">
-                    <User className="w-4 h-4 mr-2" />
-                    {isAdmin ? "Admin Panel" : "Dashboard"}
-                  </Button>
-                </Link>
+                {profileLoading ? (
+                  <div className="text-sm text-gray-500">Loading...</div>
+                ) : (
+                  <Link to={isAdmin ? "/admin" : "/dashboard"}>
+                    <Button variant="ghost" size="sm">
+                      <User className="w-4 h-4 mr-2" />
+                      {isAdmin ? "Admin Panel" : "Dashboard"}
+                    </Button>
+                  </Link>
+                )}
                 <Button variant="ghost" size="sm" onClick={logout}>
                   Logout
                 </Button>
