@@ -4,6 +4,7 @@ import { Routes, Route, BrowserRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from '@/components/ui/toaster';
 import Index from '@/pages/Index';
+import Browse from '@/pages/Browse';
 import Search from '@/pages/Search';
 import CategoryView from '@/pages/CategoryView';
 import ListingDetail from '@/pages/ListingDetail';
@@ -32,6 +33,7 @@ function App() {
                 <Toaster />
                 <Routes>
                   <Route path="/" element={<Index />} />
+                  <Route path="/browse" element={<Browse />} />
                   <Route path="/search" element={<Search />} />
                   <Route path="/category/:slug" element={<CategoryView />} />
                   <Route path="/listing/:slug" element={<ListingDetail />} />
