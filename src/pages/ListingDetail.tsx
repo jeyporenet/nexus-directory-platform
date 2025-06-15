@@ -11,6 +11,16 @@ const ListingDetail = () => {
   
   const listing = slug ? getListingBySlug(slug) : null;
 
+  // Debug logging
+  console.log('=== ListingDetail Debug ===');
+  console.log('Slug:', slug);
+  console.log('Listing found:', !!listing);
+  if (listing) {
+    console.log('Listing name:', listing.name);
+    console.log('Primary photo URL:', listing.primary_photo);
+    console.log('Primary photo exists:', !!listing.primary_photo);
+  }
+
   if (!listing) {
     return (
       <div className="min-h-screen bg-background">
@@ -33,14 +43,27 @@ const ListingDetail = () => {
         <div className="bg-white rounded-lg shadow-sm border overflow-hidden">
           <div className="h-64 bg-gradient-to-br from-blue-100 to-teal-100">
             {listing.primary_photo ? (
-              <img 
-                src={listing.primary_photo} 
-                alt={listing.name}
-                className="w-full h-full object-cover"
-              />
+              <div>
+                <img 
+                  src={listing.primary_photo} 
+                  alt={listing.name}
+                  className="w-full h-full object-cover"
+                  onLoad={() => console.log('Image loaded successfully:', listing.primary_photo)}
+                  onError={(e) => {
+                    console.error('Image failed to load:', listing.primary_photo);
+                    console.error('Error details:', e);
+                  }}
+                />
+                <p className="text-xs text-gray-500 p-2 bg-gray-100">
+                  Debug: Image URL - {listing.primary_photo}
+                </p>
+              </div>
             ) : (
-              <div className="w-full h-full flex items-center justify-center">
+              <div className="w-full h-full flex flex-col items-center justify-center">
                 <span className="text-6xl text-blue-600">{listing.name.charAt(0)}</span>
+                <p className="text-xs text-gray-500 mt-2">
+                  Debug: No primary_photo found for this listing
+                </p>
               </div>
             )}
           </div>
