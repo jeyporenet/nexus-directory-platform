@@ -42,7 +42,8 @@ export const CategoryStatsModal: React.FC<CategoryStatsModalProps> = ({
   const statusBreakdown = {
     active: directListings.filter(l => l.status === 'active').length,
     pending: directListings.filter(l => l.status === 'pending').length,
-    rejected: directListings.filter(l => l.status === 'rejected').length,
+    suspended: directListings.filter(l => l.status === 'suspended').length,
+    expired: directListings.filter(l => l.status === 'expired').length,
   };
 
   const featuredCount = directListings.filter(l => l.is_featured).length;
@@ -138,10 +139,18 @@ export const CategoryStatsModal: React.FC<CategoryStatsModalProps> = ({
               
               <div>
                 <div className="flex justify-between mb-2">
-                  <span className="text-sm">Rejected</span>
-                  <span className="text-sm font-medium">{statusBreakdown.rejected}</span>
+                  <span className="text-sm">Suspended</span>
+                  <span className="text-sm font-medium">{statusBreakdown.suspended}</span>
                 </div>
-                <Progress value={(statusBreakdown.rejected / directListings.length) * 100} className="h-2" />
+                <Progress value={(statusBreakdown.suspended / directListings.length) * 100} className="h-2" />
+              </div>
+
+              <div>
+                <div className="flex justify-between mb-2">
+                  <span className="text-sm">Expired</span>
+                  <span className="text-sm font-medium">{statusBreakdown.expired}</span>
+                </div>
+                <Progress value={(statusBreakdown.expired / directListings.length) * 100} className="h-2" />
               </div>
 
               <div className="pt-4 border-t">
@@ -225,7 +234,7 @@ export const CategoryStatsModal: React.FC<CategoryStatsModalProps> = ({
               )}
             </div>
           </CardContent>
-        </Card>
+        </div>
       </DialogContent>
     </Dialog>
   );
