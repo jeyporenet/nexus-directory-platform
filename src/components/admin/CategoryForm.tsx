@@ -71,7 +71,7 @@ export const CategoryForm: React.FC<CategoryFormProps> = ({ category, onSuccess,
     defaultValues: {
       name: category?.name || '',
       description: category?.description || '',
-      parent_id: category?.parent_id || '',
+      parent_id: category?.parent_id || 'none',
       order_index: category?.order_index || 0,
       custom_slug: category?.slug || '',
     },
@@ -121,7 +121,7 @@ export const CategoryForm: React.FC<CategoryFormProps> = ({ category, onSuccess,
         name: data.name.trim(),
         slug: finalSlug,
         description: data.description?.trim() || '',
-        parent_id: data.parent_id || null,
+        parent_id: data.parent_id === 'none' ? null : data.parent_id || null,
         order_index: data.order_index,
         status: 'active' as const,
         meta: {},
@@ -284,14 +284,17 @@ export const CategoryForm: React.FC<CategoryFormProps> = ({ category, onSuccess,
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Parent Category</FormLabel>
-                  <Select onValueChange={field.onChange} defaultValue={field.value}>
+                  <Select 
+                    onValueChange={(value) => field.onChange(value)} 
+                    defaultValue={field.value}
+                  >
                     <FormControl>
                       <SelectTrigger>
                         <SelectValue placeholder="Select parent category (optional)" />
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
-                      <SelectItem value="">No parent (root category)</SelectItem>
+                      <SelectItem value="none">No parent (root category)</SelectItem>
                       {rootCategories.map((parentCategory) => (
                         <SelectItem key={parentCategory.id} value={parentCategory.id}>
                           {parentCategory.name}

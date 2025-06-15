@@ -33,7 +33,7 @@ export const AdvancedSearchForm: React.FC<AdvancedSearchFormProps> = ({
     defaultValues: {
       query: initialQuery,
       location: initialLocation,
-      category: '',
+      category: 'all',
       radius: '10',
     },
   });
@@ -41,7 +41,12 @@ export const AdvancedSearchForm: React.FC<AdvancedSearchFormProps> = ({
   const rootCategories = getRootCategories();
 
   const onSubmit = (data: SearchFormData) => {
-    onSearch(data);
+    // Convert 'all' back to empty string for search logic
+    const searchData = {
+      ...data,
+      category: data.category === 'all' ? '' : data.category
+    };
+    onSearch(searchData);
   };
 
   return (
@@ -99,7 +104,7 @@ export const AdvancedSearchForm: React.FC<AdvancedSearchFormProps> = ({
                     <SelectValue placeholder="Any category" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="">Any category</SelectItem>
+                    <SelectItem value="all">Any category</SelectItem>
                     {rootCategories.map((category) => (
                       <SelectItem key={category.id} value={category.id}>
                         {category.name}
