@@ -1,9 +1,8 @@
-
 import React from 'react';
 import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
 import { useAuth } from '@/contexts/AuthContext';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { useCategories } from '@/contexts/CategoryContext';
 import { useListings } from '@/contexts/ListingContext';
 import { UserManagement } from '@/components/admin/UserManagement';
@@ -16,6 +15,7 @@ const AdminPanel = () => {
   const { isAuthenticated, isAdmin, loading: authLoading } = useAuth();
   const { categories } = useCategories();
   const { listings } = useListings();
+  const location = useLocation();
 
   // Show loading while auth is being determined
   if (authLoading) {
@@ -28,7 +28,7 @@ const AdminPanel = () => {
 
   // Redirect if not authenticated or not admin
   if (!isAuthenticated || !isAdmin) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
   return (
