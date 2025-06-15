@@ -15,6 +15,9 @@ import Login from '@/pages/Login';
 import Signup from '@/pages/Signup';
 import Dashboard from '@/pages/Dashboard';
 import AdminPanel from '@/pages/AdminPanel';
+import AdminListings from '@/pages/AdminListings';
+import AdminUsers from '@/pages/AdminUsers';
+import AdminSettings from '@/pages/AdminSettings';
 import CategoryManagement from '@/pages/CategoryManagement';
 import NotFound from '@/pages/NotFound';
 import { AuthProvider } from '@/contexts/AuthContext';
@@ -46,6 +49,9 @@ function App() {
                   <Route path="/signup" element={<Signup />} />
                   <Route path="/dashboard" element={<Dashboard />} />
                   <Route path="/admin" element={<AdminPanel />} />
+                  <Route path="/admin/listings" element={<AdminListings />} />
+                  <Route path="/admin/users" element={<AdminUsers />} />
+                  <Route path="/admin/settings" element={<AdminSettings />} />
                   <Route path="/admin/categories" element={<CategoryManagement />} />
                   <Route path="*" element={<NotFound />} />
                 </Routes>

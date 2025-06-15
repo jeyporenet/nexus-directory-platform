@@ -1,6 +1,7 @@
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import { useAuth } from '@/contexts/AuthContext';
 
 export interface Listing {
   id: string;
@@ -36,6 +37,7 @@ interface ListingContextType {
   getListingBySlug: (slug: string) => Listing | undefined;
   getListingsByCategory: (categoryId: string) => Listing[];
   getFeaturedListings: () => Listing[];
+  getActiveListings: () => Listing[];
   getUserListings: (userId: string) => Listing[];
   searchListings: (query: string, location?: string) => Listing[];
   addListing: (listing: Omit<Listing, 'id' | 'created_at' | 'updated_at'>) => Promise<void>;
@@ -58,21 +60,32 @@ export const useListings = () => {
 export const ListingProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [listings, setListings] = useState<Listing[]>([]);
   const [loading, setLoading] = useState(true);
+  const { isAdmin } = useAuth();
 
   const fetchListings = async () => {
     try {
       setLoading(true);
-      const { data, error } = await supabase
+      console.log('Fetching listings, isAdmin:', isAdmin);
+      
+      // Admins can see all listings, regular users only see active ones
+      let query = supabase
         .from('listings')
         .select('*')
-        .eq('status', 'active')
         .order('created_at', { ascending: false });
+
+      // Only filter by status for non-admin users
+      if (!isAdmin) {
+        query = query.eq('status', 'active');
+      }
+
+      const { data, error } = await query;
 
       if (error) {
         console.error('Error fetching listings:', error);
         return;
       }
 
+      console.log('Fetched listings:', data?.length || 0);
       // Type assertion to ensure proper typing
       setListings((data as Listing[]) || []);
     } catch (error) {
@@ -84,7 +97,7 @@ export const ListingProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   useEffect(() => {
     fetchListings();
-  }, []);
+  }, [isAdmin]); // Re-fetch when admin status changes
 
   const getListing = (id: string) => {
     return listings.find(listing => listing.id === id);
@@ -100,6 +113,10 @@ export const ListingProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const getFeaturedListings = () => {
     return listings.filter(listing => listing.is_featured && listing.status === 'active');
+  };
+
+  const getActiveListings = () => {
+    return listings.filter(listing => listing.status === 'active');
   };
 
   const getUserListings = (userId: string) => {
@@ -188,6 +205,7 @@ export const ListingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     getListingBySlug,
     getListingsByCategory,
     getFeaturedListings,
+    getActiveListings,
     getUserListings,
     searchListings,
     addListing,

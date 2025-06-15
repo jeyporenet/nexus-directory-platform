@@ -4,7 +4,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Link } from 'react-router-dom';
 import { useListings } from '@/contexts/ListingContext';
 import { Button } from '@/components/ui/button';
-import { Eye, BarChart3, CheckCircle } from 'lucide-react';
+import { Eye, BarChart3, CheckCircle, Users, Settings } from 'lucide-react';
 
 export const AdminQuickActions = () => {
   const { listings } = useListings();
@@ -22,10 +22,26 @@ export const AdminQuickActions = () => {
             </Button>
           </Link>
           
-          <Button variant="outline" className="w-full justify-start" disabled>
-            <CheckCircle className="h-4 w-4 mr-2" />
-            Review Listings ({pendingListings.length} pending)
-          </Button>
+          <Link to="/admin/listings" className="block">
+            <Button variant="outline" className="w-full justify-start">
+              <CheckCircle className="h-4 w-4 mr-2" />
+              Review Listings ({pendingListings.length} pending)
+            </Button>
+          </Link>
+
+          <Link to="/admin/users" className="block">
+            <Button variant="outline" className="w-full justify-start">
+              <Users className="h-4 w-4 mr-2" />
+              Manage Users
+            </Button>
+          </Link>
+          
+          <Link to="/admin/settings" className="block">
+            <Button variant="outline" className="w-full justify-start">
+              <Settings className="h-4 w-4 mr-2" />
+              Platform Settings
+            </Button>
+          </Link>
           
           <Button variant="outline" className="w-full justify-start" disabled>
             <BarChart3 className="h-4 w-4 mr-2" />
@@ -35,7 +51,7 @@ export const AdminQuickActions = () => {
         
         <div className="mt-4 p-3 bg-gray-50 rounded-lg">
           <p className="text-sm text-gray-600">
-            Some features are coming soon and will be enabled in future updates.
+            Analytics and advanced features are coming soon and will be enabled in future updates.
           </p>
         </div>
       </CardContent>
