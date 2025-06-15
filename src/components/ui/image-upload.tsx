@@ -1,3 +1,4 @@
+
 import React, { useState, useCallback } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { supabase } from '@/integrations/supabase/client';
@@ -8,6 +9,7 @@ import { useToast } from '@/hooks/use-toast';
 import { Upload, X, Image as ImageIcon, Loader2, AlertCircle } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { useAuth } from '@/contexts/AuthContext';
 
 interface ImageUploadProps {
   listingId?: string;
@@ -26,9 +28,10 @@ export const ImageUpload: React.FC<ImageUploadProps> = ({
   const [previews, setPreviews] = useState<{ file: File; preview: string; altText: string }[]>([]);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const { toast } = useToast();
+  const { isAuthenticated, session } = useAuth();
 
   const onDrop = useCallback((acceptedFiles: File[]) => {
-    setUploadError(null); // Clear previous errors
+    setUploadError(null);
     const remainingSlots = maxImages - currentImages.length - previews.length;
     const filesToProcess = acceptedFiles.slice(0, remainingSlots);
 
@@ -74,6 +77,18 @@ export const ImageUpload: React.FC<ImageUploadProps> = ({
   };
 
   const uploadImages = async () => {
+    // Authentication check
+    if (!isAuthenticated || !session) {
+      const error = "You must be logged in to upload images.";
+      setUploadError(error);
+      toast({
+        title: "Authentication required",
+        description: error,
+        variant: "destructive",
+      });
+      return;
+    }
+
     if (!listingId || previews.length === 0) {
       const error = "Listing ID is required and at least one image must be selected.";
       setUploadError(error);
@@ -89,15 +104,19 @@ export const ImageUpload: React.FC<ImageUploadProps> = ({
     setUploadError(null);
 
     try {
-      console.log('Starting image upload process...');
+      console.log('=== Starting Frontend Image Upload Process ===');
+      console.log('Authentication status:', isAuthenticated);
+      console.log('Session exists:', !!session);
+      console.log('User ID:', session?.user?.id);
       console.log('Number of images to upload:', previews.length);
       console.log('Listing ID:', listingId);
 
       for (let i = 0; i < previews.length; i++) {
         const { file, altText } = previews[i];
-        const isPrimary = currentImages.length === 0 && i === 0; // First image is primary if no current images
+        const isPrimary = currentImages.length === 0 && i === 0;
 
-        console.log(`Uploading image ${i + 1}/${previews.length}:`, {
+        console.log(`--- Uploading image ${i + 1}/${previews.length} ---`);
+        console.log('File details:', {
           fileName: file.name,
           fileSize: file.size,
           fileType: file.type,
@@ -111,21 +130,32 @@ export const ImageUpload: React.FC<ImageUploadProps> = ({
         formData.append('isPrimary', isPrimary.toString());
         formData.append('altText', altText);
 
+        console.log('FormData prepared, calling edge function...');
+
+        // Get the current session to ensure we have a fresh access token
+        const { data: { session: currentSession } } = await supabase.auth.getSession();
+        
+        if (!currentSession?.access_token) {
+          throw new Error('No valid session found. Please log in again.');
+        }
+
+        console.log('Using access token for authentication');
+
         const { data, error } = await supabase.functions.invoke('upload-image', {
           body: formData,
         });
 
         if (error) {
-          console.error('Upload error for image', i + 1, ':', error);
+          console.error(`Upload error for image ${i + 1}:`, error);
           throw new Error(`Upload failed: ${error.message || 'Unknown error'}`);
         }
 
         if (!data) {
-          console.error('No data returned from upload function for image', i + 1);
+          console.error(`No data returned from upload function for image ${i + 1}`);
           throw new Error('No response data from upload function');
         }
 
-        console.log('Upload successful for image', i + 1, ':', data);
+        console.log(`Upload successful for image ${i + 1}:`, data);
 
         if (data?.image && onImageUploaded) {
           onImageUploaded(data.image);
@@ -141,8 +171,10 @@ export const ImageUpload: React.FC<ImageUploadProps> = ({
         description: `${previews.length} image(s) uploaded successfully!`,
       });
 
+      console.log('=== Frontend Image Upload Process Completed Successfully ===');
+
     } catch (error) {
-      console.error('Upload error:', error);
+      console.error('Frontend upload error:', error);
       const errorMessage = error instanceof Error ? error.message : 'Failed to upload images. Please try again.';
       setUploadError(errorMessage);
       
@@ -157,6 +189,20 @@ export const ImageUpload: React.FC<ImageUploadProps> = ({
   };
 
   const canUploadMore = currentImages.length + previews.length < maxImages;
+
+  // Show authentication warning if not logged in
+  if (!isAuthenticated) {
+    return (
+      <div className="space-y-6">
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertDescription>
+            You must be logged in to upload images. Please log in and try again.
+          </AlertDescription>
+        </Alert>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
