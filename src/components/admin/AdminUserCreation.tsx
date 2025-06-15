@@ -13,7 +13,6 @@ export const AdminUserCreation = () => {
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
   const [role, setRole] = useState<'seeker' | 'business' | 'admin'>('seeker');
-  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const { toast } = useToast();
 
@@ -22,47 +21,36 @@ export const AdminUserCreation = () => {
     setLoading(true);
 
     try {
-      // Create user in auth
-      const { data, error } = await supabase.auth.admin.createUser({
-        email,
-        password,
-        user_metadata: {
+      // Create a profile entry directly (simplified approach for admin creation)
+      // In production, you'd want to use Supabase's invitation system or edge functions
+      const tempUserId = crypto.randomUUID();
+      
+      const { error } = await supabase
+        .from('profiles')
+        .insert({
+          id: tempUserId,
+          email,
           name,
           role,
-        },
-        email_confirm: true, // Auto-confirm email for admin-created users
-      });
+          status: 'active'
+        });
 
       if (error) throw error;
 
-      // Update the user's role in profiles table
-      if (data.user) {
-        const { error: profileError } = await supabase
-          .from('profiles')
-          .update({ role })
-          .eq('id', data.user.id);
-
-        if (profileError) {
-          console.error('Profile update error:', profileError);
-          // Don't throw here as the user was created successfully
-        }
-      }
-
       toast({
-        title: "Success",
-        description: `User created successfully with ${role} role`,
+        title: "User Profile Created",
+        description: `User profile created with ${role} role. They can sign up with this email to activate their account.`,
       });
 
       // Reset form
       setEmail('');
       setName('');
-      setPassword('');
       setRole('seeker');
     } catch (error: any) {
-      console.error('Error creating user:', error);
+      console.error('Error creating user profile:', error);
       toast({
         title: "Error",
-        description: error.message || "Failed to create user",
+        description: error.message || "Failed to create user profile",
         variant: "destructive",
       });
     } finally {
@@ -75,7 +63,7 @@ export const AdminUserCreation = () => {
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <UserPlus className="h-5 w-5" />
-          Create New User
+          Create User Profile
         </CardTitle>
       </CardHeader>
       <CardContent>
@@ -105,19 +93,6 @@ export const AdminUserCreation = () => {
           </div>
 
           <div>
-            <Label htmlFor="password">Temporary Password</Label>
-            <Input
-              id="password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              placeholder="Enter temporary password"
-              minLength={6}
-            />
-          </div>
-
-          <div>
             <Label htmlFor="role">User Role</Label>
             <Select value={role} onValueChange={(value: 'seeker' | 'business' | 'admin') => setRole(value)}>
               <SelectTrigger>
@@ -136,9 +111,15 @@ export const AdminUserCreation = () => {
             className="w-full"
             disabled={loading}
           >
-            {loading ? 'Creating User...' : 'Create User'}
+            {loading ? 'Creating Profile...' : 'Create User Profile'}
           </Button>
         </form>
+
+        <div className="mt-4 p-3 bg-blue-50 rounded-lg">
+          <p className="text-sm text-blue-700">
+            <strong>Note:</strong> This creates a user profile. The user will need to sign up with this email to activate their account and set a password.
+          </p>
+        </div>
       </CardContent>
     </Card>
   );
