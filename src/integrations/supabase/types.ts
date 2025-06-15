@@ -50,6 +50,56 @@ export type Database = {
           },
         ]
       }
+      images: {
+        Row: {
+          alt_text: string | null
+          created_at: string
+          file_size: number | null
+          filename: string
+          id: string
+          is_primary: boolean
+          listing_id: string
+          mime_type: string | null
+          order_index: number
+          updated_at: string
+          url: string
+        }
+        Insert: {
+          alt_text?: string | null
+          created_at?: string
+          file_size?: number | null
+          filename: string
+          id?: string
+          is_primary?: boolean
+          listing_id: string
+          mime_type?: string | null
+          order_index?: number
+          updated_at?: string
+          url: string
+        }
+        Update: {
+          alt_text?: string | null
+          created_at?: string
+          file_size?: number | null
+          filename?: string
+          id?: string
+          is_primary?: boolean
+          listing_id?: string
+          mime_type?: string | null
+          order_index?: number
+          updated_at?: string
+          url?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "images_listing_id_fkey"
+            columns: ["listing_id"]
+            isOneToOne: false
+            referencedRelation: "listings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       listings: {
         Row: {
           address: string
