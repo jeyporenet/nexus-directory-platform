@@ -1,12 +1,22 @@
-import React from 'react';
+
+import React, { useEffect } from 'react';
 import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
 import { useAuth } from '@/contexts/AuthContext';
-import { Navigate, useLocation } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 
 const Dashboard = () => {
-  const { isAuthenticated, profile, loading } = useAuth();
+  const { isAuthenticated, profile, loading, isAdmin } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
+
+  // Redirect admins to admin panel
+  useEffect(() => {
+    if (!loading && isAuthenticated && isAdmin) {
+      console.log('Redirecting admin user to admin panel');
+      navigate('/admin', { replace: true });
+    }
+  }, [loading, isAuthenticated, isAdmin, navigate]);
 
   if (loading) {
     return (
@@ -18,6 +28,15 @@ const Dashboard = () => {
 
   if (!isAuthenticated) {
     return <Navigate to="/login" state={{ from: location }} replace />;
+  }
+
+  // Don't render dashboard for admins (they'll be redirected)
+  if (isAdmin) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="text-lg">Redirecting to admin panel...</div>
+      </div>
+    );
   }
 
   return (

@@ -1,3 +1,4 @@
+
 import React, { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -20,17 +21,31 @@ const Login = () => {
     setLoading(true);
 
     try {
+      console.log('Attempting login for:', email);
       const userProfile = await login(email, password);
+      console.log('Login successful, user profile:', userProfile);
+      
       toast({
         title: "Welcome back!",
         description: "You have successfully logged in.",
       });
       
       // Check if user was trying to access a specific page before login
-      const from = location.state?.from?.pathname || 
-        (userProfile?.role === 'admin' ? '/admin' : '/dashboard');
+      const from = location.state?.from?.pathname;
       
-      navigate(from, { replace: true });
+      // Determine redirect based on user role
+      let redirectPath = '/dashboard'; // default
+      
+      if (userProfile?.role === 'admin') {
+        redirectPath = '/admin';
+        console.log('Redirecting admin user to /admin');
+      } else if (from && from !== '/login' && from !== '/signup') {
+        redirectPath = from;
+        console.log('Redirecting to original destination:', from);
+      }
+      
+      console.log('Final redirect path:', redirectPath);
+      navigate(redirectPath, { replace: true });
     } catch (error: any) {
       console.error('Login error:', error);
       toast({
