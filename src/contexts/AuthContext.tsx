@@ -55,7 +55,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
 
-      setProfile(data);
+      // Type assertion to ensure proper typing
+      setProfile(data as Profile);
     } catch (error) {
       console.error('Error fetching profile:', error);
     }

@@ -72,7 +72,8 @@ export const ListingProvider: React.FC<{ children: React.ReactNode }> = ({ child
         return;
       }
 
-      setListings(data || []);
+      // Type assertion to ensure proper typing
+      setListings((data as Listing[]) || []);
     } catch (error) {
       console.error('Error fetching listings:', error);
     } finally {
@@ -123,7 +124,7 @@ export const ListingProvider: React.FC<{ children: React.ReactNode }> = ({ child
         throw error;
       }
 
-      setListings(prev => [data, ...prev]);
+      setListings(prev => [data as Listing, ...prev]);
     } catch (error) {
       console.error('Error adding listing:', error);
       throw error;
@@ -145,7 +146,7 @@ export const ListingProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
       setListings(prev => 
         prev.map(listing => 
-          listing.id === id ? { ...listing, ...data } : listing
+          listing.id === id ? { ...listing, ...(data as Listing) } : listing
         )
       );
     } catch (error) {
