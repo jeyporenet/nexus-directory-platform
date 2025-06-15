@@ -1,4 +1,3 @@
-
 import React, { useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
@@ -34,6 +33,7 @@ import {
   useSortable,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import { useListings } from '@/contexts/ListingContext';
 
 interface Image {
   id: string;
@@ -205,6 +205,7 @@ export const ImageManager: React.FC<ImageManagerProps> = ({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingAltText, setEditingAltText] = useState('');
   const { toast } = useToast();
+  const { refreshListing } = useListings();
 
   const sensors = useSensors(
     useSensor(PointerSensor),
@@ -298,6 +299,11 @@ export const ImageManager: React.FC<ImageManagerProps> = ({
       const updatedImages = images.filter(img => img.id !== id);
       onImagesUpdate(updatedImages);
 
+      // Refresh the listing to update primary_photo if needed
+      if (refreshListing) {
+        await refreshListing(listingId);
+      }
+
       toast({
         title: "Image deleted",
         description: "Image has been removed.",
@@ -333,6 +339,11 @@ export const ImageManager: React.FC<ImageManagerProps> = ({
         is_primary: img.id === id
       }));
       onImagesUpdate(updatedImages);
+
+      // Refresh the listing to update primary_photo
+      if (refreshListing) {
+        await refreshListing(listingId);
+      }
 
       toast({
         title: "Primary image set",

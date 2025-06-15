@@ -42,6 +42,7 @@ interface ListingContextType {
   addListing: (listing: Omit<Listing, 'id' | 'created_at' | 'updated_at'>) => Promise<Listing>;
   updateListing: (id: string, updates: Partial<Listing>) => Promise<void>;
   deleteListing: (id: string) => Promise<void>;
+  refreshListing: (listingId: string) => Promise<void>;
   loading: boolean;
   refreshListings: () => Promise<void>;
 }
@@ -196,6 +197,29 @@ export const ListingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
   };
 
+  const refreshListing = async (listingId: string) => {
+    try {
+      const { data, error } = await supabase
+        .from('listings')
+        .select('*')
+        .eq('id', listingId)
+        .single();
+
+      if (error) {
+        console.error('Error refreshing listing:', error);
+        return;
+      }
+
+      setListings(prev => 
+        prev.map(listing => 
+          listing.id === listingId ? { ...listing, ...(data as Listing) } : listing
+        )
+      );
+    } catch (error) {
+      console.error('Error refreshing listing:', error);
+    }
+  };
+
   const refreshListings = async () => {
     await fetchListings();
   };
@@ -212,6 +236,7 @@ export const ListingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     addListing,
     updateListing,
     deleteListing,
+    refreshListing,
     loading,
     refreshListings,
   };

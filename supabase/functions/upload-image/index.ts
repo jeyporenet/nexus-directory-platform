@@ -324,6 +324,20 @@ Deno.serve(async (req) => {
       console.error('Failed to make file public:', permissionError)
     }
 
+    // If this is marked as primary, unset other primary images first
+    if (isPrimary) {
+      console.log('Unsetting other primary images for this listing')
+      const { error: updateError } = await supabaseClient
+        .from('images')
+        .update({ is_primary: false })
+        .eq('listing_id', listingId)
+        .neq('id', 'placeholder') // This will be replaced by the actual image ID
+
+      if (updateError) {
+        console.error('Error unsetting primary images:', updateError)
+      }
+    }
+
     // Get current image count for order_index
     console.log('Getting current image count for listing')
     const { count, error: countError } = await supabaseClient
@@ -369,6 +383,10 @@ Deno.serve(async (req) => {
     }
 
     console.log('Image metadata saved successfully:', imageData)
+
+    // The database trigger will automatically update the listings.primary_photo field
+    // if this image is marked as primary, so we don't need to do it manually here
+
     console.log('=== Image Upload Function Completed Successfully ===')
 
     return new Response(

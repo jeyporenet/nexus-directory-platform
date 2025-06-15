@@ -1,4 +1,3 @@
-
 import React, { useState, useCallback } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { supabase } from '@/integrations/supabase/client';
@@ -10,6 +9,7 @@ import { Upload, X, Image as ImageIcon, Loader2, AlertCircle } from 'lucide-reac
 import { Card, CardContent } from '@/components/ui/card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { useAuth } from '@/contexts/AuthContext';
+import { useListings } from '@/contexts/ListingContext';
 
 interface ImageUploadProps {
   listingId?: string;
@@ -29,6 +29,7 @@ export const ImageUpload: React.FC<ImageUploadProps> = ({
   const [uploadError, setUploadError] = useState<string | null>(null);
   const { toast } = useToast();
   const { isAuthenticated, session } = useAuth();
+  const { refreshListing } = useListings();
 
   const onDrop = useCallback((acceptedFiles: File[]) => {
     setUploadError(null);
@@ -160,6 +161,11 @@ export const ImageUpload: React.FC<ImageUploadProps> = ({
         if (data?.image && onImageUploaded) {
           onImageUploaded(data.image);
         }
+      }
+
+      // Refresh the listing to update the primary_photo field in the context
+      if (refreshListing) {
+        await refreshListing(listingId);
       }
 
       // Clean up previews
