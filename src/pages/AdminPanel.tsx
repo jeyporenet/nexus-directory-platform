@@ -1,3 +1,4 @@
+
 import React from 'react';
 import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
@@ -10,6 +11,7 @@ import { AdminUserActions } from '@/components/admin/AdminUserActions';
 import { AdminLoginInfo } from '@/components/admin/AdminLoginInfo';
 import { AdminStats } from '@/components/admin/AdminStats';
 import { AdminQuickActions } from '@/components/admin/AdminQuickActions';
+import { AdminNavigation } from '@/components/admin/AdminNavigation';
 
 const AdminPanel = () => {
   const { isAuthenticated, isAdmin, loading: authLoading } = useAuth();
@@ -39,6 +41,8 @@ const AdminPanel = () => {
           <h1 className="text-3xl font-bold text-gray-900">Admin Panel</h1>
           <p className="text-gray-600 mt-2">Manage your directory platform</p>
         </div>
+
+        <AdminNavigation />
 
         <AdminStats listings={listings} categories={categories} />
 

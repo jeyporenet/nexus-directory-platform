@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Edit, Trash2, FolderOpen, Folder, GripVertical, Download, Upload, BarChart3 } from 'lucide-react';
+import { Edit, Trash2, FolderOpen, Folder, GripVertical, Download, Upload, BarChart3, Eye, EyeOff } from 'lucide-react';
 import { CategoryForm } from './CategoryForm';
 import { CategoryBulkActions } from './CategoryBulkActions';
 import { CategoryStatsModal } from './CategoryStatsModal';
@@ -32,6 +32,10 @@ import {
   useSortable,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+
+interface CategoryListProps {
+  searchQuery?: string;
+}
 
 interface SortableRowProps {
   category: Category;
@@ -62,8 +66,8 @@ const SortableRow: React.FC<SortableRowProps> = ({ category, level, children }) 
   );
 };
 
-export const CategoryList = () => {
-  const { categories, getRootCategories, getSubCategories, deleteCategory, updateCategory, loading } = useCategories();
+export const CategoryList: React.FC<CategoryListProps> = ({ searchQuery = '' }) => {
+  const { categories, getRootCategories, getSubCategories, deleteCategory, updateCategory, loading, searchCategories } = useCategories();
   const { listings } = useListings();
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
   const [expandedCategories, setExpandedCategories] = useState<Set<string>>(new Set());
@@ -81,6 +85,15 @@ export const CategoryList = () => {
       coordinateGetter: sortableKeyboardCoordinates,
     })
   );
+
+  // Filter categories based on search query
+  const filteredCategories = searchQuery 
+    ? searchCategories(searchQuery)
+    : categories;
+
+  const displayCategories = searchQuery 
+    ? filteredCategories
+    : getRootCategories();
 
   const toggleExpanded = (categoryId: string) => {
     const newExpanded = new Set(expandedCategories);
@@ -103,10 +116,27 @@ export const CategoryList = () => {
   };
 
   const selectAll = () => {
-    if (selectedCategories.size === categories.length) {
+    if (selectedCategories.size === displayCategories.length) {
       setSelectedCategories(new Set());
     } else {
-      setSelectedCategories(new Set(categories.map(cat => cat.id)));
+      setSelectedCategories(new Set(displayCategories.map(cat => cat.id)));
+    }
+  };
+
+  const toggleCategoryStatus = async (category: Category) => {
+    const newStatus = category.status === 'active' ? 'inactive' : 'active';
+    try {
+      await updateCategory(category.id, { status: newStatus });
+      toast({
+        title: "Category status updated",
+        description: `"${category.name}" is now ${newStatus}.`,
+      });
+    } catch (error) {
+      toast({
+        title: "Error updating category",
+        description: "Please try again later.",
+        variant: "destructive",
+      });
     }
   };
 
@@ -221,6 +251,7 @@ export const CategoryList = () => {
       description: cat.description,
       parent_slug: cat.parent_id ? categories.find(p => p.id === cat.parent_id)?.slug : null,
       order_index: cat.order_index,
+      status: cat.status,
     }));
 
     const dataStr = JSON.stringify(categoryData, null, 2);
@@ -272,12 +303,22 @@ export const CategoryList = () => {
                 </Button>
               )}
               <span className="font-medium">{category.name}</span>
+              {category.status === 'inactive' && (
+                <Badge variant="secondary" className="text-xs">Inactive</Badge>
+              )}
+              {category.status === 'archived' && (
+                <Badge variant="outline" className="text-xs">Archived</Badge>
+              )}
             </div>
           </TableCell>
           <TableCell>
             <code className="text-sm bg-gray-100 px-2 py-1 rounded">{category.slug}</code>
           </TableCell>
-          <TableCell>{category.description || '-'}</TableCell>
+          <TableCell className="max-w-xs">
+            <div className="truncate" title={category.description}>
+              {category.description || '-'}
+            </div>
+          </TableCell>
           <TableCell>
             <Badge variant="outline">{category.order_index}</Badge>
           </TableCell>
@@ -294,38 +335,50 @@ export const CategoryList = () => {
             </div>
           </TableCell>
           <TableCell>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1">
               <Button
-                variant="outline"
+                variant="ghost"
+                size="sm"
+                onClick={() => toggleCategoryStatus(category)}
+                className="h-8 w-8 p-0"
+                title={category.status === 'active' ? 'Deactivate' : 'Activate'}
+              >
+                {category.status === 'active' ? 
+                  <Eye className="h-3 w-3" /> : 
+                  <EyeOff className="h-3 w-3" />
+                }
+              </Button>
+              <Button
+                variant="ghost"
                 size="sm"
                 onClick={() => setShowStats(category)}
-                className="flex items-center gap-1"
+                className="h-8 w-8 p-0"
+                title="View Stats"
               >
                 <BarChart3 className="h-3 w-3" />
-                Stats
               </Button>
               <Button
-                variant="outline"
+                variant="ghost"
                 size="sm"
                 onClick={() => setEditingCategory(category)}
-                className="flex items-center gap-1"
+                className="h-8 w-8 p-0"
+                title="Edit"
               >
                 <Edit className="h-3 w-3" />
-                Edit
               </Button>
               <Button
-                variant="outline"
+                variant="ghost"
                 size="sm"
                 onClick={() => handleDelete(category)}
-                className="flex items-center gap-1 text-red-600 hover:text-red-700"
+                className="h-8 w-8 p-0 text-red-600 hover:text-red-700"
+                title="Delete"
               >
                 <Trash2 className="h-3 w-3" />
-                Delete
               </Button>
             </div>
           </TableCell>
         </SortableRow>
-        {isExpanded && subCategories.map(subCategory => renderCategoryRow(subCategory, level + 1))}
+        {!searchQuery && isExpanded && subCategories.map(subCategory => renderCategoryRow(subCategory, level + 1))}
       </React.Fragment>
     );
   };
@@ -340,14 +393,15 @@ export const CategoryList = () => {
     );
   }
 
-  const rootCategories = getRootCategories();
-
   return (
     <>
       <Card>
         <CardHeader>
           <div className="flex justify-between items-center">
-            <CardTitle>Categories ({categories.length} total)</CardTitle>
+            <CardTitle>
+              Categories ({displayCategories.length} 
+              {searchQuery ? ` of ${categories.length}` : ''} total)
+            </CardTitle>
             <div className="flex items-center gap-2">
               <Button
                 variant="outline"
@@ -407,9 +461,13 @@ export const CategoryList = () => {
             </div>
           )}
 
-          {rootCategories.length === 0 ? (
+          {displayCategories.length === 0 ? (
             <div className="text-center py-8 text-gray-500">
-              <p>No categories found. Create your first category to get started.</p>
+              {searchQuery ? (
+                <p>No categories found matching "{searchQuery}". Try a different search term.</p>
+              ) : (
+                <p>No categories found. Create your first category to get started.</p>
+              )}
             </div>
           ) : (
             <DndContext
@@ -418,7 +476,7 @@ export const CategoryList = () => {
               onDragEnd={handleDragEnd}
             >
               <SortableContext
-                items={rootCategories.map(cat => cat.id)}
+                items={displayCategories.map(cat => cat.id)}
                 strategy={verticalListSortingStrategy}
               >
                 <Table>
@@ -426,7 +484,7 @@ export const CategoryList = () => {
                     <TableRow>
                       <TableHead className="w-12">
                         <Checkbox
-                          checked={selectedCategories.size === categories.length}
+                          checked={selectedCategories.size === displayCategories.length}
                           onCheckedChange={selectAll}
                         />
                       </TableHead>
@@ -439,7 +497,7 @@ export const CategoryList = () => {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {rootCategories.map(category => renderCategoryRow(category))}
+                    {displayCategories.map(category => renderCategoryRow(category))}
                   </TableBody>
                 </Table>
               </SortableContext>

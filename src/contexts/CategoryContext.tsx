@@ -10,6 +10,8 @@ export interface Category {
   parent_id?: string;
   icon_url?: string;
   order_index: number;
+  status?: 'active' | 'inactive' | 'archived';
+  meta?: Record<string, any>;
   created_at: string;
 }
 
@@ -22,6 +24,9 @@ interface CategoryContextType {
   addCategory: (category: Omit<Category, 'id' | 'created_at'>) => Promise<void>;
   updateCategory: (id: string, updates: Partial<Category>) => Promise<void>;
   deleteCategory: (id: string) => Promise<void>;
+  bulkUpdateCategories: (updates: { id: string; data: Partial<Category> }[]) => Promise<void>;
+  searchCategories: (query: string) => Category[];
+  getCategoryStats: (categoryId: string) => { listingCount: number; subcategoryCount: number };
   loading: boolean;
   refreshCategories: () => Promise<void>;
 }
@@ -81,11 +86,32 @@ export const CategoryProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return categories.filter(cat => !cat.parent_id).sort((a, b) => a.order_index - b.order_index);
   };
 
+  const searchCategories = (query: string) => {
+    const lowercaseQuery = query.toLowerCase();
+    return categories.filter(cat => 
+      cat.name.toLowerCase().includes(lowercaseQuery) ||
+      cat.slug.toLowerCase().includes(lowercaseQuery) ||
+      (cat.description && cat.description.toLowerCase().includes(lowercaseQuery))
+    );
+  };
+
+  const getCategoryStats = (categoryId: string) => {
+    const subcategories = getSubCategories(categoryId);
+    return {
+      listingCount: 0, // This would need to be implemented with actual listing data
+      subcategoryCount: subcategories.length
+    };
+  };
+
   const addCategory = async (categoryData: Omit<Category, 'id' | 'created_at'>) => {
     try {
       const { data, error } = await supabase
         .from('categories')
-        .insert([categoryData])
+        .insert([{
+          ...categoryData,
+          status: categoryData.status || 'active',
+          meta: categoryData.meta || {}
+        }])
         .select()
         .single();
 
@@ -122,6 +148,17 @@ export const CategoryProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   };
 
+  const bulkUpdateCategories = async (updates: { id: string; data: Partial<Category> }[]) => {
+    try {
+      await Promise.all(
+        updates.map(({ id, data }) => updateCategory(id, data))
+      );
+    } catch (error) {
+      console.error('Error bulk updating categories:', error);
+      throw error;
+    }
+  };
+
   const deleteCategory = async (id: string) => {
     try {
       const { error } = await supabase
@@ -153,6 +190,9 @@ export const CategoryProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     addCategory,
     updateCategory,
     deleteCategory,
+    bulkUpdateCategories,
+    searchCategories,
+    getCategoryStats,
     loading,
     refreshCategories,
   };
