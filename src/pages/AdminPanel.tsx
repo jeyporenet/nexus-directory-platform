@@ -6,6 +6,8 @@ import { useAuth } from '@/contexts/AuthContext';
 import { Navigate, Link } from 'react-router-dom';
 import { useCategories } from '@/contexts/CategoryContext';
 import { useListings } from '@/contexts/ListingContext';
+import { UserManagement } from '@/components/admin/UserManagement';
+import { AdminUserActions } from '@/components/admin/AdminUserActions';
 
 const AdminPanel = () => {
   const { isAuthenticated, isAdmin } = useAuth();
@@ -48,6 +50,15 @@ const AdminPanel = () => {
           </div>
         </div>
 
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-8">
+          <div className="lg:col-span-2">
+            <UserManagement />
+          </div>
+          <div>
+            <AdminUserActions />
+          </div>
+        </div>
+
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
           <div className="bg-white rounded-lg shadow-sm border p-6">
             <h3 className="font-semibold text-lg text-gray-900 mb-4">Quick Actions</h3>
@@ -63,8 +74,8 @@ const AdminPanel = () => {
                 <p className="text-sm text-gray-600">Approve or reject pending listings</p>
               </button>
               <button className="w-full p-3 border rounded-lg hover:bg-gray-50 text-left">
-                <h4 className="font-medium text-gray-900">Manage Users</h4>
-                <p className="text-sm text-gray-600">View and manage user accounts</p>
+                <h4 className="font-medium text-gray-900">System Analytics</h4>
+                <p className="text-sm text-gray-600">View platform performance metrics</p>
               </button>
             </div>
           </div>
