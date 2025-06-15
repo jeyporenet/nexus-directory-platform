@@ -234,7 +234,7 @@ export const CategoryStatsModal: React.FC<CategoryStatsModalProps> = ({
               )}
             </div>
           </CardContent>
-        </div>
+        </Card>
       </DialogContent>
     </Dialog>
   );
