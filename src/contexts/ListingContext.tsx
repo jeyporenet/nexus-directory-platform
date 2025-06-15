@@ -1,4 +1,3 @@
-
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
@@ -40,7 +39,7 @@ interface ListingContextType {
   getActiveListings: () => Listing[];
   getUserListings: (userId: string) => Listing[];
   searchListings: (query: string, location?: string) => Listing[];
-  addListing: (listing: Omit<Listing, 'id' | 'created_at' | 'updated_at'>) => Promise<void>;
+  addListing: (listing: Omit<Listing, 'id' | 'created_at' | 'updated_at'>) => Promise<Listing>;
   updateListing: (id: string, updates: Partial<Listing>) => Promise<void>;
   deleteListing: (id: string) => Promise<void>;
   loading: boolean;
@@ -146,7 +145,9 @@ export const ListingProvider: React.FC<{ children: React.ReactNode }> = ({ child
         throw error;
       }
 
-      setListings(prev => [data as Listing, ...prev]);
+      const newListing = data as Listing;
+      setListings(prev => [newListing, ...prev]);
+      return newListing;
     } catch (error) {
       console.error('Error adding listing:', error);
       throw error;
