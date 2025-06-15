@@ -79,7 +79,16 @@ export const AddListingForm = () => {
       const slug = generateSlug(data.name);
       
       const listingData = {
-        ...data,
+        name: data.name,
+        description: data.description,
+        category_id: data.category_id,
+        address: data.address,
+        city: data.city,
+        state: data.state,
+        postal_code: data.postal_code,
+        phone: data.phone || '',
+        email: data.email || '',
+        website: data.website || '',
         slug,
         owner_id: user.id,
         country: 'USA',
