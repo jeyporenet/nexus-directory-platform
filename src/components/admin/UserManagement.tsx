@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -26,7 +25,15 @@ export const UserManagement = () => {
         .order('created_at', { ascending: false });
 
       if (error) throw error;
-      setUsers(data || []);
+      
+      // Type cast the data to match Profile interface
+      const typedUsers: Profile[] = (data || []).map(user => ({
+        ...user,
+        role: user.role as 'seeker' | 'business' | 'admin',
+        status: user.status as 'active' | 'suspended'
+      }));
+      
+      setUsers(typedUsers);
     } catch (error: any) {
       console.error('Error fetching users:', error);
       toast({
