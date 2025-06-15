@@ -1,4 +1,3 @@
-
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { User, Session } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
@@ -60,7 +59,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       const profileData = data as Profile;
-      console.log('Profile fetched:', profileData);
+      console.log('Profile fetched successfully:', profileData);
+      console.log('User role:', profileData.role);
+      console.log('Is admin?', profileData.role === 'admin');
       setProfile(profileData);
       return profileData;
     } catch (error) {
@@ -173,6 +174,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const isAdmin = profile?.role === 'admin';
+  const isBusiness = profile?.role === 'business' || profile?.role === 'admin';
+  
+  console.log('Current auth state:', {
+    user: user?.email,
+    profile: profile,
+    isAdmin,
+    isBusiness,
+    profileLoading
+  });
+
   const value = {
     user,
     profile,
@@ -183,8 +195,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     loading,
     profileLoading,
     isAuthenticated: !!user,
-    isAdmin: profile?.role === 'admin',
-    isBusiness: profile?.role === 'business' || profile?.role === 'admin',
+    isAdmin,
+    isBusiness,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
