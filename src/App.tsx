@@ -1,5 +1,7 @@
+
 import React from 'react';
 import { Routes, Route } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from '@/components/ui/toaster';
 import Index from '@/pages/Index';
 import Search from '@/pages/Search';
@@ -15,11 +17,13 @@ import NotFound from '@/pages/NotFound';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { CategoryProvider } from '@/contexts/CategoryContext';
 import { ListingProvider } from '@/contexts/ListingContext';
-import { QueryClient } from 'react-query';
+
+// Create a client
+const queryClient = new QueryClient();
 
 function App() {
   return (
-    <QueryClient>
+    <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <CategoryProvider>
           <ListingProvider>
@@ -42,7 +46,7 @@ function App() {
           </ListingProvider>
         </CategoryProvider>
       </AuthProvider>
-    </QueryClient>
+    </QueryClientProvider>
   );
 }
 
