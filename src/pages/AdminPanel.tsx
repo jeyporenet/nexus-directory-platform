@@ -8,6 +8,7 @@ import { useCategories } from '@/contexts/CategoryContext';
 import { useListings } from '@/contexts/ListingContext';
 import { UserManagement } from '@/components/admin/UserManagement';
 import { AdminUserActions } from '@/components/admin/AdminUserActions';
+import { AdminLoginInfo } from '@/components/admin/AdminLoginInfo';
 
 const AdminPanel = () => {
   const { isAuthenticated, isAdmin } = useAuth();
@@ -51,7 +52,8 @@ const AdminPanel = () => {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-8">
-          <div className="lg:col-span-2">
+          <div className="lg:col-span-2 space-y-6">
+            <AdminLoginInfo />
             <UserManagement />
           </div>
           <div>
