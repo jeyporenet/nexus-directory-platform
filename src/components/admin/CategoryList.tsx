@@ -1,20 +1,86 @@
 
 import React, { useState } from 'react';
 import { useCategories } from '@/contexts/CategoryContext';
+import { useListings } from '@/contexts/ListingContext';
 import { Category } from '@/contexts/CategoryContext';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import { Edit, Trash2, FolderOpen, Folder } from 'lucide-react';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Edit, Trash2, FolderOpen, Folder, GripVertical, Download, Upload, BarChart3 } from 'lucide-react';
 import { CategoryForm } from './CategoryForm';
+import { CategoryBulkActions } from './CategoryBulkActions';
+import { CategoryStatsModal } from './CategoryStatsModal';
 import { useToast } from '@/hooks/use-toast';
+import {
+  DndContext,
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  DragEndEvent,
+} from '@dnd-kit/core';
+import {
+  arrayMove,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
+import {
+  useSortable,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+
+interface SortableRowProps {
+  category: Category;
+  level: number;
+  children: React.ReactNode;
+}
+
+const SortableRow: React.FC<SortableRowProps> = ({ category, level, children }) => {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: category.id });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+  };
+
+  return (
+    <TableRow ref={setNodeRef} style={style} className={isDragging ? 'relative z-50' : ''}>
+      {children}
+    </TableRow>
+  );
+};
 
 export const CategoryList = () => {
-  const { categories, getRootCategories, getSubCategories, deleteCategory, loading } = useCategories();
+  const { categories, getRootCategories, getSubCategories, deleteCategory, updateCategory, loading } = useCategories();
+  const { listings } = useListings();
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
   const [expandedCategories, setExpandedCategories] = useState<Set<string>>(new Set());
+  const [selectedCategories, setSelectedCategories] = useState<Set<string>>(new Set());
+  const [showStats, setShowStats] = useState<Category | null>(null);
   const { toast } = useToast();
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: {
+        distance: 8,
+      },
+    }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  );
 
   const toggleExpanded = (categoryId: string) => {
     const newExpanded = new Set(expandedCategories);
@@ -26,13 +92,47 @@ export const CategoryList = () => {
     setExpandedCategories(newExpanded);
   };
 
+  const toggleSelected = (categoryId: string) => {
+    const newSelected = new Set(selectedCategories);
+    if (newSelected.has(categoryId)) {
+      newSelected.delete(categoryId);
+    } else {
+      newSelected.add(categoryId);
+    }
+    setSelectedCategories(newSelected);
+  };
+
+  const selectAll = () => {
+    if (selectedCategories.size === categories.length) {
+      setSelectedCategories(new Set());
+    } else {
+      setSelectedCategories(new Set(categories.map(cat => cat.id)));
+    }
+  };
+
   const handleDelete = async (category: Category) => {
-    if (window.confirm(`Are you sure you want to delete "${category.name}"? This will also delete all subcategories.`)) {
+    const subCategories = getSubCategories(category.id);
+    const categoryListings = listings.filter(listing => listing.category_id === category.id);
+    
+    let confirmMessage = `Are you sure you want to delete "${category.name}"?`;
+    if (subCategories.length > 0) {
+      confirmMessage += ` This will also delete ${subCategories.length} subcategories.`;
+    }
+    if (categoryListings.length > 0) {
+      confirmMessage += ` ${categoryListings.length} listings will lose their category assignment.`;
+    }
+
+    if (window.confirm(confirmMessage)) {
       try {
         await deleteCategory(category.id);
         toast({
           title: "Category deleted",
           description: `"${category.name}" has been deleted successfully.`,
+        });
+        setSelectedCategories(prev => {
+          const newSelected = new Set(prev);
+          newSelected.delete(category.id);
+          return newSelected;
         });
       } catch (error) {
         toast({
@@ -44,14 +144,121 @@ export const CategoryList = () => {
     }
   };
 
+  const handleDragEnd = async (event: DragEndEvent) => {
+    const { active, over } = event;
+
+    if (!over || active.id === over.id) {
+      return;
+    }
+
+    const activeCategory = categories.find(cat => cat.id === active.id);
+    const overCategory = categories.find(cat => cat.id === over.id);
+
+    if (!activeCategory || !overCategory) {
+      return;
+    }
+
+    // Only allow reordering within the same parent level
+    if (activeCategory.parent_id !== overCategory.parent_id) {
+      toast({
+        title: "Cannot reorder",
+        description: "Categories can only be reordered within the same parent level.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const parentId = activeCategory.parent_id;
+    const siblingCategories = categories
+      .filter(cat => cat.parent_id === parentId)
+      .sort((a, b) => a.order_index - b.order_index);
+
+    const oldIndex = siblingCategories.findIndex(cat => cat.id === active.id);
+    const newIndex = siblingCategories.findIndex(cat => cat.id === over.id);
+
+    const reorderedCategories = arrayMove(siblingCategories, oldIndex, newIndex);
+
+    try {
+      // Update order_index for all affected categories
+      for (let i = 0; i < reorderedCategories.length; i++) {
+        const category = reorderedCategories[i];
+        if (category.order_index !== i) {
+          await updateCategory(category.id, { order_index: i });
+        }
+      }
+
+      toast({
+        title: "Categories reordered",
+        description: "Category order has been updated successfully.",
+      });
+    } catch (error) {
+      toast({
+        title: "Error reordering categories",
+        description: "Please try again later.",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const getCategoryStats = (categoryId: string) => {
+    const directListings = listings.filter(listing => listing.category_id === categoryId);
+    const subCategories = getSubCategories(categoryId);
+    const subCategoryListings = subCategories.reduce((acc, subCat) => {
+      return acc + listings.filter(listing => listing.category_id === subCat.id).length;
+    }, 0);
+
+    return {
+      directListings: directListings.length,
+      totalListings: directListings.length + subCategoryListings,
+      subcategories: subCategories.length,
+    };
+  };
+
+  const exportCategories = () => {
+    const categoryData = categories.map(cat => ({
+      name: cat.name,
+      slug: cat.slug,
+      description: cat.description,
+      parent_slug: cat.parent_id ? categories.find(p => p.id === cat.parent_id)?.slug : null,
+      order_index: cat.order_index,
+    }));
+
+    const dataStr = JSON.stringify(categoryData, null, 2);
+    const dataBlob = new Blob([dataStr], { type: 'application/json' });
+    const url = URL.createObjectURL(dataBlob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'categories.json';
+    link.click();
+    URL.revokeObjectURL(url);
+
+    toast({
+      title: "Categories exported",
+      description: "Categories have been exported successfully.",
+    });
+  };
+
   const renderCategoryRow = (category: Category, level = 0) => {
     const subCategories = getSubCategories(category.id);
     const hasSubCategories = subCategories.length > 0;
     const isExpanded = expandedCategories.has(category.id);
+    const isSelected = selectedCategories.has(category.id);
+    const stats = getCategoryStats(category.id);
 
     return (
       <React.Fragment key={category.id}>
-        <TableRow>
+        <SortableRow category={category} level={level}>
+          <TableCell>
+            <div className="flex items-center gap-2">
+              <Checkbox
+                checked={isSelected}
+                onCheckedChange={() => toggleSelected(category.id)}
+              />
+              <div className="cursor-grab" {...(level === 0 ? {} : { style: { visibility: 'hidden' } })}>
+                <GripVertical className="h-4 w-4 text-gray-400" />
+              </div>
+            </div>
+          </TableCell>
           <TableCell>
             <div className="flex items-center gap-2" style={{ paddingLeft: `${level * 20}px` }}>
               {hasSubCategories && (
@@ -75,12 +282,28 @@ export const CategoryList = () => {
             <Badge variant="outline">{category.order_index}</Badge>
           </TableCell>
           <TableCell>
-            <Badge variant={hasSubCategories ? "default" : "secondary"}>
-              {hasSubCategories ? `${subCategories.length} subcategories` : 'No subcategories'}
-            </Badge>
+            <div className="flex items-center gap-2">
+              <Badge variant={stats.totalListings > 0 ? "default" : "secondary"}>
+                {stats.totalListings} listings
+              </Badge>
+              {hasSubCategories && (
+                <Badge variant="outline">
+                  {subCategories.length} subcategories
+                </Badge>
+              )}
+            </div>
           </TableCell>
           <TableCell>
             <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setShowStats(category)}
+                className="flex items-center gap-1"
+              >
+                <BarChart3 className="h-3 w-3" />
+                Stats
+              </Button>
               <Button
                 variant="outline"
                 size="sm"
@@ -101,7 +324,7 @@ export const CategoryList = () => {
               </Button>
             </div>
           </TableCell>
-        </TableRow>
+        </SortableRow>
         {isExpanded && subCategories.map(subCategory => renderCategoryRow(subCategory, level + 1))}
       </React.Fragment>
     );
@@ -123,29 +346,104 @@ export const CategoryList = () => {
     <>
       <Card>
         <CardHeader>
-          <CardTitle>Categories ({categories.length} total)</CardTitle>
+          <div className="flex justify-between items-center">
+            <CardTitle>Categories ({categories.length} total)</CardTitle>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={exportCategories}
+                className="flex items-center gap-1"
+              >
+                <Download className="h-3 w-3" />
+                Export
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="flex items-center gap-1"
+                onClick={() => {
+                  const input = document.createElement('input');
+                  input.type = 'file';
+                  input.accept = '.json';
+                  input.onchange = (e) => {
+                    const file = (e.target as HTMLInputElement).files?.[0];
+                    if (file) {
+                      const reader = new FileReader();
+                      reader.onload = (event) => {
+                        try {
+                          const data = JSON.parse(event.target?.result as string);
+                          toast({
+                            title: "Import ready",
+                            description: "Category import functionality will be available in the next update.",
+                          });
+                        } catch (error) {
+                          toast({
+                            title: "Invalid file",
+                            description: "Please select a valid JSON file.",
+                            variant: "destructive",
+                          });
+                        }
+                      };
+                      reader.readAsText(file);
+                    }
+                  };
+                  input.click();
+                }}
+              >
+                <Upload className="h-3 w-3" />
+                Import
+              </Button>
+            </div>
+          </div>
         </CardHeader>
         <CardContent>
+          {selectedCategories.size > 0 && (
+            <div className="mb-4">
+              <CategoryBulkActions
+                selectedCategoryIds={Array.from(selectedCategories)}
+                onSuccess={() => setSelectedCategories(new Set())}
+              />
+            </div>
+          )}
+
           {rootCategories.length === 0 ? (
             <div className="text-center py-8 text-gray-500">
               <p>No categories found. Create your first category to get started.</p>
             </div>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Slug</TableHead>
-                  <TableHead>Description</TableHead>
-                  <TableHead>Order</TableHead>
-                  <TableHead>Subcategories</TableHead>
-                  <TableHead>Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rootCategories.map(category => renderCategoryRow(category))}
-              </TableBody>
-            </Table>
+            <DndContext
+              sensors={sensors}
+              collisionDetection={closestCenter}
+              onDragEnd={handleDragEnd}
+            >
+              <SortableContext
+                items={rootCategories.map(cat => cat.id)}
+                strategy={verticalListSortingStrategy}
+              >
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-12">
+                        <Checkbox
+                          checked={selectedCategories.size === categories.length}
+                          onCheckedChange={selectAll}
+                        />
+                      </TableHead>
+                      <TableHead>Name</TableHead>
+                      <TableHead>Slug</TableHead>
+                      <TableHead>Description</TableHead>
+                      <TableHead>Order</TableHead>
+                      <TableHead>Usage</TableHead>
+                      <TableHead>Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {rootCategories.map(category => renderCategoryRow(category))}
+                  </TableBody>
+                </Table>
+              </SortableContext>
+            </DndContext>
           )}
         </CardContent>
       </Card>
@@ -160,6 +458,13 @@ export const CategoryList = () => {
             />
           </div>
         </div>
+      )}
+
+      {showStats && (
+        <CategoryStatsModal
+          category={showStats}
+          onClose={() => setShowStats(null)}
+        />
       )}
     </>
   );

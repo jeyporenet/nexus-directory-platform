@@ -1,5 +1,5 @@
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -10,14 +10,23 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/use-toast';
-import { X } from 'lucide-react';
+import { X, AlertCircle, CheckCircle, Copy } from 'lucide-react';
 
 const categoryFormSchema = z.object({
-  name: z.string().min(2, 'Category name must be at least 2 characters'),
-  description: z.string().optional(),
+  name: z.string()
+    .min(2, 'Category name must be at least 2 characters')
+    .max(50, 'Category name must be less than 50 characters')
+    .regex(/^[a-zA-Z0-9\s&-]+$/, 'Category name can only contain letters, numbers, spaces, & and -'),
+  description: z.string()
+    .max(200, 'Description must be less than 200 characters')
+    .optional(),
   parent_id: z.string().optional(),
   order_index: z.number().min(0, 'Order must be 0 or greater'),
+  custom_slug: z.string()
+    .regex(/^[a-z0-9-]*$/, 'Slug can only contain lowercase letters, numbers, and hyphens')
+    .optional(),
 });
 
 type CategoryFormData = z.infer<typeof categoryFormSchema>;
@@ -29,17 +38,33 @@ interface CategoryFormProps {
 }
 
 export const CategoryForm: React.FC<CategoryFormProps> = ({ category, onSuccess, onCancel }) => {
-  const { addCategory, updateCategory, getRootCategories, refreshCategories } = useCategories();
+  const { addCategory, updateCategory, getRootCategories, refreshCategories, categories } = useCategories();
   const { toast } = useToast();
+  const [generatedSlug, setGeneratedSlug] = useState('');
+  const [isSlugAvailable, setIsSlugAvailable] = useState<boolean | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const isEditing = !!category;
 
   const generateSlug = (name: string) => {
     return name
       .toLowerCase()
-      .replace(/[^a-z0-9 -]/g, '')
+      .trim()
+      .replace(/[^a-z0-9\s-]/g, '')
       .replace(/\s+/g, '-')
       .replace(/-+/g, '-')
-      .trim();
+      .replace(/^-|-$/g, '');
+  };
+
+  const checkSlugAvailability = (slug: string) => {
+    if (!slug) {
+      setIsSlugAvailable(null);
+      return;
+    }
+    
+    const existingCategory = categories.find(cat => 
+      cat.slug === slug && (!isEditing || cat.id !== category.id)
+    );
+    setIsSlugAvailable(!existingCategory);
   };
 
   const form = useForm<CategoryFormData>({
@@ -49,17 +74,54 @@ export const CategoryForm: React.FC<CategoryFormProps> = ({ category, onSuccess,
       description: category?.description || '',
       parent_id: category?.parent_id || '',
       order_index: category?.order_index || 0,
+      custom_slug: category?.slug || '',
     },
   });
 
+  const watchedName = form.watch('name');
+  const watchedCustomSlug = form.watch('custom_slug');
+
+  useEffect(() => {
+    if (watchedName && !watchedCustomSlug) {
+      const slug = generateSlug(watchedName);
+      setGeneratedSlug(slug);
+      checkSlugAvailability(slug);
+    } else if (watchedCustomSlug) {
+      setGeneratedSlug(watchedCustomSlug);
+      checkSlugAvailability(watchedCustomSlug);
+    }
+  }, [watchedName, watchedCustomSlug, categories, isEditing, category?.id]);
+
   const onSubmit = async (data: CategoryFormData) => {
+    if (isSubmitting) return;
+
+    const finalSlug = data.custom_slug || generatedSlug;
+    
+    if (!finalSlug) {
+      toast({
+        title: "Invalid slug",
+        description: "Please provide a valid category name or custom slug.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (isSlugAvailable === false) {
+      toast({
+        title: "Slug already exists",
+        description: "Please choose a different name or custom slug.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setIsSubmitting(true);
+
     try {
-      const slug = generateSlug(data.name);
-      
       const categoryData = {
-        name: data.name,
-        slug,
-        description: data.description || '',
+        name: data.name.trim(),
+        slug: finalSlug,
+        description: data.description?.trim() || '',
         parent_id: data.parent_id || null,
         order_index: data.order_index,
       };
@@ -80,17 +142,27 @@ export const CategoryForm: React.FC<CategoryFormProps> = ({ category, onSuccess,
 
       await refreshCategories();
       onSuccess();
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error saving category:', error);
       toast({
         title: "Error saving category",
-        description: "Please try again later.",
+        description: error.message || "Please try again later.",
         variant: "destructive",
       });
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
   const rootCategories = getRootCategories().filter(cat => !isEditing || cat.id !== category?.id);
+
+  const copySlug = () => {
+    navigator.clipboard.writeText(generatedSlug);
+    toast({
+      title: "Slug copied",
+      description: "Category slug has been copied to clipboard.",
+    });
+  };
 
   return (
     <Card className="w-full">
@@ -115,10 +187,67 @@ export const CategoryForm: React.FC<CategoryFormProps> = ({ category, onSuccess,
                 <FormItem>
                   <FormLabel>Category Name *</FormLabel>
                   <FormControl>
-                    <Input placeholder="Enter category name" {...field} />
+                    <Input 
+                      placeholder="Enter category name" 
+                      {...field}
+                      maxLength={50}
+                    />
                   </FormControl>
                   <FormDescription>
-                    The slug will be automatically generated from the name
+                    Use a clear, descriptive name. Letters, numbers, spaces, & and - are allowed.
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Generated Slug</label>
+              <div className="flex items-center gap-2 p-3 bg-gray-50 rounded border">
+                <code className="flex-1 text-sm">{generatedSlug || 'Enter a category name to generate slug'}</code>
+                {generatedSlug && (
+                  <>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={copySlug}
+                      className="h-6 w-6 p-0"
+                    >
+                      <Copy className="h-3 w-3" />
+                    </Button>
+                    {isSlugAvailable === true && (
+                      <CheckCircle className="h-4 w-4 text-green-600" />
+                    )}
+                    {isSlugAvailable === false && (
+                      <AlertCircle className="h-4 w-4 text-red-600" />
+                    )}
+                  </>
+                )}
+              </div>
+              {isSlugAvailable === false && (
+                <p className="text-sm text-red-600">This slug is already taken</p>
+              )}
+              {isSlugAvailable === true && (
+                <p className="text-sm text-green-600">Slug is available</p>
+              )}
+            </div>
+
+            <FormField
+              control={form.control}
+              name="custom_slug"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Custom Slug (Optional)</FormLabel>
+                  <FormControl>
+                    <Input 
+                      placeholder="custom-slug" 
+                      {...field}
+                      pattern="[a-z0-9-]*"
+                    />
+                  </FormControl>
+                  <FormDescription>
+                    Override the auto-generated slug. Use only lowercase letters, numbers, and hyphens.
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
@@ -135,11 +264,12 @@ export const CategoryForm: React.FC<CategoryFormProps> = ({ category, onSuccess,
                     <Textarea 
                       placeholder="Brief description of this category"
                       className="min-h-[100px]"
+                      maxLength={200}
                       {...field}
                     />
                   </FormControl>
                   <FormDescription>
-                    Optional description to help users understand this category
+                    Optional description to help users understand this category (max 200 characters)
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
@@ -168,7 +298,7 @@ export const CategoryForm: React.FC<CategoryFormProps> = ({ category, onSuccess,
                     </SelectContent>
                   </Select>
                   <FormDescription>
-                    Leave empty to create a root category
+                    Leave empty to create a root category, or select a parent for a subcategory
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
@@ -191,19 +321,22 @@ export const CategoryForm: React.FC<CategoryFormProps> = ({ category, onSuccess,
                     />
                   </FormControl>
                   <FormDescription>
-                    Lower numbers appear first in category lists
+                    Lower numbers appear first in category lists. Use increments of 10 for easier reordering.
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
             />
 
-            <div className="flex justify-end gap-4 pt-4">
+            <div className="flex justify-end gap-4 pt-4 border-t">
               <Button type="button" variant="outline" onClick={onCancel}>
                 Cancel
               </Button>
-              <Button type="submit">
-                {isEditing ? 'Update Category' : 'Create Category'}
+              <Button 
+                type="submit" 
+                disabled={isSubmitting || isSlugAvailable === false}
+              >
+                {isSubmitting ? 'Saving...' : (isEditing ? 'Update Category' : 'Create Category')}
               </Button>
             </div>
           </form>
